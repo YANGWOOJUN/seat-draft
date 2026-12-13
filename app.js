@@ -218,18 +218,31 @@ function noise(dur, freq, vol = 0.2, q = 1, swell = false) {
 }
 const sfx = {
   whoosh: () => noise(0.4, 900, 0.25, 0.8),
-  rim: () => { tone(520, 0.18, 'triangle', 0.3); tone(1300, 0.1, 'sine', 0.08); },
+  // 쇠 림은 배음이 정수배가 아니라 '깡' 소리가 난다
+  rim: () => { for (const [f, v, d] of [[410, 0.22, 0.35], [1090, 0.1, 0.25], [1980, 0.06, 0.18], [3240, 0.03, 0.12]]) tone(f, d, 'sine', v); noise(0.05, 2500, 0.2, 2); },
   tick: () => tone(700 + Math.random() * 200, 0.05, 'triangle', 0.07),
-  swish: () => noise(0.35, 3500, 0.35, 0.6),
+  swish: () => { noise(0.18, 5200, 0.3, 0.8); setTimeout(() => noise(0.4, 3000, 0.22, 0.5), 60); },
   buzzer: () => { tone(160, 0.6, 'square', 0.09); tone(240, 0.6, 'sawtooth', 0.05); },
-  cheer: () => noise(1.6, 1100, 0.22, 0.4, true),
+  // 관중: 대역이 다른 소음 세 겹 + 휘파람
+  cheer: () => { noise(2.2, 700, 0.2, 0.4, true); noise(2, 1500, 0.14, 0.5, true); noise(1.6, 3200, 0.06, 0.7, true); setTimeout(() => tone(1800, 0.5, 'sine', 0.035, 2600), 300); },
   pop: () => tone(880, 0.08, 'sine', 0.12, 1320),
   beep: () => { tone(1320, 0.12, 'square', 0.06); setTimeout(() => tone(1760, 0.22, 'square', 0.06), 120); },
   drum: () => { for (let i = 0; i < 12; i++) setTimeout(() => noise(0.06, 180, 0.3, 1.2), i * 50); },
   heart: () => { tone(62, 0.16, 'sine', 0.6); setTimeout(() => tone(52, 0.2, 'sine', 0.45), 170); },
-  ooh: () => noise(1.3, 450, 0.25, 0.7, true),
+  ooh: () => { noise(1.4, 420, 0.24, 0.7, true); noise(1.2, 900, 0.1, 0.8, true); },
   zoom: () => noise(0.3, 2200, 0.12, 0.5),
 };
+// 교실 TV에서 주소창·즐겨찾기 줄을 가려 몰입을 지킨다
+function renderFullscreen() {
+  for (const b of document.querySelectorAll('.fs-btn')) b.textContent = document.fullscreenElement ? '창 모드' : '전체화면';
+}
+document.addEventListener('fullscreenchange', renderFullscreen);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.fs-btn')) return;
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => toast('이 브라우저에서는 전체화면을 쓸 수 없습니다. F11 키를 눌러 보세요.'));
+});
+
 function renderMute() {
   for (const b of document.querySelectorAll('.mute-btn')) b.textContent = state.muted ? '소리 켜기' : '소리 끄기';
 }
@@ -354,6 +367,23 @@ function placeStudent(sid) {
   hp.classList.add('filled', 'pop');
   hp.querySelector('.hname').textContent = nameOf(sid);
   $('jtNum').textContent = Object.keys(show.filled).length;
+}
+
+// 같은 줄 바로 옆 칸(통로 없이 붙은 자리)에 이미 앉은 학생 = 짝
+function partnerOf(k) {
+  const [r, c] = SeatAlgo.parse(k);
+  for (const n of [`${r},${c - 1}`, `${r},${c + 1}`]) if (n in show.cls.seats && show.filled[n]) return { k: n, sid: show.filled[n] };
+  return null;
+}
+async function revealPair(k, sid) {
+  const p = partnerOf(k);
+  if (!p) return;
+  const hoops = [hoopEl(k), hoopEl(p.k)];
+  hoops.forEach((x) => x.classList.add('pair'));
+  sfx.ooh();
+  await ledFlash('짝 성사', 1100);
+  await ledFlash(`${nameOf(p.sid)}  ${nameOf(sid)}`, 1800);
+  hoops.forEach((x) => x.classList.remove('pair'));
 }
 
 // --- 배치도 위를 나는 공 ---
@@ -666,11 +696,18 @@ async function startShow() {
     if (!skipAll) {
       if (kind === 'free') await ledFlash('자유투 사용', 1200);
       if (kind === 'last') await ledFlash('마지막 자리', 1200);
+      const left = show.order.length - i;
+      if (left <= 3 && kind !== 'free' && show.order.length > 3) {
+        if (!document.body.classList.contains('clutch')) { document.body.classList.add('clutch'); await ledFlash('남은 3자리', 1200); }
+      }
       // 룰렛 후보는 아직 자리를 못 받은 학생들
       const pool = show.order.slice(i).map(nameOf);
       if (i > 0) ledSet('');
       await waitShoot('다음 순위 추첨');
-      await ledRoll(pool, nameOf(sid), kind === 'last' ? 1200 : 2600);
+      // 막판에는 룰렛 동안 심장 소리, 남은 자리가 적을수록 빨라진다
+      const beat = document.body.classList.contains('clutch') ? setInterval(sfx.heart, 260 + 160 * (show.order.length - i)) : null;
+      await ledRoll(pool, nameOf(sid), kind === 'last' ? 1800 : 2600);
+      clearInterval(beat);
       parkBall();
       await waitShoot();
     }
@@ -685,12 +722,14 @@ async function startShow() {
     await shoot(sid, kind);
     placeStudent(sid);
     await sleep(400);
+    await revealPair(show.assign[sid], sid);
   }
   finishShow();
 }
 
 function finishShow() {
   show.done = true;
+  document.body.classList.remove('clutch');
   skipNow = skipAll = false; // 남은 학생 한 번에를 눌렀어도 마지막 연출은 보이게
   setMode('none');
   const cls = show.cls;

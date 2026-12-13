@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>자리 드래프트</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23D9692A'/><path d='M2 16h28M16 2v28M6 6c6 6 6 14 0 20M26 6c-6 6-6 14 0 20' stroke='%23231208' stroke-width='1.6' fill='none'/></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -20,6 +18,7 @@
   <div class="home-top">
     <p class="privacy">학생 정보는 이 컴퓨터의 브라우저에만 저장됩니다</p>
     <nav class="home-menu">
+      <button class="btn-text fs-btn">전체화면</button>
       <button id="historyBtn" class="btn-text">지난 자리표</button>
       <button id="settingsBtn" class="btn-text">교사 설정</button>
     </nav>
@@ -73,12 +72,14 @@
       <button id="skipBtn" class="btn" hidden>건너뛰기</button>
       <button id="skipAllBtn" class="btn">남은 학생 한 번에</button>
       <button class="btn mute-btn"></button>
+      <button class="btn fs-btn">전체화면</button>
     </div>
     <div id="ltDone" class="controls-row" hidden>
       <p class="controls-hint">자리가 확정되어 저장되었습니다</p>
-      <button id="printTeacherBtn" class="btn btn-primary">교탁용 인쇄</button>
+      <button id="printTeacherBtn" class="btn btn-shoot">교탁용 인쇄</button>
       <button id="printStudentBtn" class="btn">학생 시점 인쇄</button>
       <button id="homeBtn" class="btn">처음으로</button>
+      <button class="btn fs-btn">전체화면</button>
     </div>
   </footer>
 

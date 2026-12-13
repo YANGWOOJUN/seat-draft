@@ -175,20 +175,35 @@
   makeSprites();
 
   // 공: 16x16 도트. 빛은 왼쪽 위, 4단 명암 + 어두운 테두리 + 솔기
+  // 솔기만 22.5도씩 돌린 8장을 번갈아 보여줘 회전하는 것처럼 보이게 한다 (명암은 고정)
   (function ballSprite() {
     const N = 16, R = 7.6, tones = ['#8A3A12', '#B8521C', '#D9692A', '#F0A060'].map(rgb), seam = rgb('#2A1208'), rimC = rgb('#5A220A');
+    const frames = [];
+    for (let f = 0; f < 8; f++) {
+    const ca = Math.cos((f * Math.PI) / 8), sa = Math.sin((f * Math.PI) / 8);
     let url = sprite(N, N, (b, p) => {
       for (let Y = 0; Y < N; Y++) for (let X = 0; X < N; X++) {
         const nx = (X + 0.5 - N / 2) / R, ny = (Y + 0.5 - N / 2) / R, d = Math.hypot(nx, ny);
         if (d > 1) continue;
         if (d > 0.88) { p(b, X, Y, rimC); continue; }
         const nz = Math.sqrt(1 - d * d), l = -0.45 * nx - 0.55 * ny + 0.7 * nz;
-        const onSeam = Math.abs(ny) < 0.07 || Math.abs(nx) < 0.07 || Math.abs(Math.abs(nx) - (0.5 + 0.28 * ny * ny)) < 0.07;
+        const rx = nx * ca + ny * sa, ry = ny * ca - nx * sa;
+        const onSeam = Math.abs(ry) < 0.07 || Math.abs(rx) < 0.07 || Math.abs(Math.abs(rx) - (0.5 + 0.28 * ry * ry)) < 0.07;
         p(b, X, Y, onSeam ? seam : tones[l > 0.8 ? 3 : l > 0.5 ? 2 : l > 0.2 ? 1 : 0]);
       }
     });
-    url = url.slice(4, -1);
-    document.querySelectorAll('.ball-sprite').forEach((el) => el.setAttribute('href', url));
+    frames.push(url.slice(4, -1));
+    }
+    const els = document.querySelectorAll('.ball-sprite'), ball = document.getElementById('ball'), cam = document.getElementById('cam');
+    let f = 0;
+    els.forEach((el) => el.setAttribute('href', frames[0]));
+    // 공이 날거나 클로즈업 중일 때만 돌린다 (드리블하며 기다릴 땐 멈춤)
+    setInterval(() => {
+      const moving = (!ball.hidden && !ball.classList.contains('dribble')) || !cam.hidden;
+      if (!moving) return;
+      f = (f + 1) % 8;
+      els.forEach((el) => el.setAttribute('href', frames[f]));
+    }, 70);
   })();
 
   window.Arena = {
