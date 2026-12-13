@@ -527,9 +527,49 @@ async function camOpen(k, sid) {
 async function camClose() {
   await anim(cam, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.1)', opacity: 0 }], 320, 'ease-in');
   cam.hidden = true;
+  $('camBubbles').replaceChildren();
   cam.classList.remove('tense');
   cam.style.transform = '';
   cam.style.opacity = '';
+}
+
+// --- 관중 말풍선 (도트) ---
+const CROWD_LINES = {
+  cheer: ['와아아', '나이스', 'ㅋㅋㅋㅋ', '대박', '미쳤다', '오예', '실화냐', '굿굿'],
+  aww: ['아…', '아깝다', 'ㅠㅠ', '헐', '에이~', '거의 들어갔는데'],
+  tense: ['제발', '들어가라', '오오오', '두근두근', '어어어'],
+};
+const FRIEND_LINES = { cheer: ['어서 와', '너였냐 ㅋㅋ', '잘 부탁해'], aww: ['휴…', '아 아깝', '다음엔 와'], tense: ['설마…', '오는 거야?', '와라 와라'] };
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+// 위치는 SVG 좌표(x 0~1000, y -90~700)로 받아 무대 기준 %로 바꾼다
+let bubbleSpots = [];
+function bubble(text, x, y, cls = '') {
+  const b = h('div', { class: 'bubble ' + cls, style: `left:${x / 10}%;top:${(y + 90) / 7.9}%` }, text);
+  $('camBubbles').append(b);
+  const spot = { x, y };
+  bubbleSpots.push(spot);
+  setTimeout(() => { b.remove(); bubbleSpots = bubbleSpots.filter((p) => p !== spot); }, 1500);
+}
+// 떠 있는 말풍선과 겹치지 않는 자리를 몇 번 뽑아 본다 (말풍선 하나 ≈ 가로 180, 세로 70)
+function freeSpot() {
+  let best;
+  for (let i = 0; i < 12; i++) {
+    const left = Math.random() < 0.5, x = left ? -220 + Math.random() * 420 : 760 + Math.random() * 440;
+    const y = -20 + Math.random() * (left ? 260 : 400);
+    best = { x, y };
+    if (bubbleSpots.every((p) => Math.abs(p.x - x) > 180 || Math.abs(p.y - y) > 70)) break;
+  }
+  return best;
+}
+function crowdSay(kind) {
+  const n = { cheer: 9, aww: 5, tense: 3 }[kind], span = { cheer: 1600, aww: 1100, tense: 2400 }[kind];
+  for (let i = 0; i < n; i++) setTimeout(() => {
+    if (cam.hidden) return;
+    // 골대(가운데)와 친구 자리(왼쪽 아래)는 비워 둔다
+    const p = freeSpot();
+    bubble(pickOne(CROWD_LINES[kind]), p.x, p.y);
+  }, (i * span) / n + Math.random() * 120);
+  if (!$('camFriend').hidden) setTimeout(() => !cam.hidden && bubble(pickOne(FRIEND_LINES[kind]), 175, 330, 'friend'), 250);
 }
 
 // 정면에서 날아오는 슛: 가까이(크게) → 포물선 꼭대기 → 림 근처(작게)
@@ -559,6 +599,7 @@ async function rimRoll(ms) {
   cam.classList.add('tense');
   sfx.ooh();
   Arena.react('tense', 4000);
+  crowdSay('tense');
   const beat = setInterval(sfx.heart, 650);
   sfx.heart();
   const th0 = ballPos.x >= 500 ? 0 : Math.PI;
@@ -587,6 +628,7 @@ async function popOut() {
   shakeCam();
   sfx.aww();
   Arena.react('aww', 2200);
+  crowdSay('aww');
   cam.classList.remove('tense');
   await moveBall([
     { x: ballPos.x + side * 230, y: 110, s: 1.2, r: ballPos.r + 200, offset: 0.45, easing: 'ease-in' },
@@ -600,6 +642,7 @@ async function celebrate(k, sid, text) {
   sfx.buzzer();
   sfx.cheer();
   Arena.react('cheer', 2200);
+  crowdSay('cheer');
   confetti();
   camSay(seatLabel(k), 'in');
   $('camShooter').textContent = nameOf(sid);
