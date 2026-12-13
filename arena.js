@@ -1,0 +1,164 @@
+// 첫 화면 배경: 320x180 픽셀 도트 경기장. CSS가 도트를 뭉개지 않고 확대한다.
+(function () {
+  const W = 320, H = 180;
+  // 사이드라인 쪽 중계 카메라 시점. 코트 단위는 피트: x 0~94(길이), y 0(먼 사이드라인)~50(가까운), h 높이
+  const F = 319, CAM_D = 75, CAM_H = 35.3, HORIZON = 18;
+  const proj = (x, y, h = 0) => { const z = CAM_D + 50 - y; return [160 + (F * (x - 47)) / z, HORIZON + (F * (CAM_H - h)) / z]; };
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  // 위치 기반 해시: 새로고침해도 관중·마루 무늬가 같다
+  const hash = (a, b) => { let n = (a * 374761393 + b * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+
+  const C = {
+    ceiling: rgb('#05080F'), standA: rgb('#0E1628'), standB: rgb('#0B1220'), stair: rgb('#1A2438'),
+    wood: rgb('#C98B4E'), paint: rgb('#1E3A66'), apron: rgb('#152B4D'), line: rgb('#EEF1F5'),
+    ribbon: rgb('#0A0E16'), ledOff: rgb('#3A2A08'), ledOn: rgb('#FFB000'),
+    pole: rgb('#2C3444'), glass: rgb('#B9C6D6'), frame: rgb('#F4F6F9'), rim: rgb('#D9480F'), net: rgb('#DADFE6'),
+  };
+  const SHIRTS = ['#3B4A66', '#5A2E35', '#2E5A4A', '#6B5B3A', '#4A3B66', '#7A7F8A', '#1F2A40', '#8C3B2E', '#C98B4E', '#D9480F', '#EEF1F5'].map(rgb);
+  const HAIR = ['#14100C', '#241A12', '#3A2A1C', '#0E0E12'].map(rgb);
+  const SKIN = ['#C99A78', '#B07F5E', '#DDB08C', '#E3BC9A'].map(rgb);
+  const RIBBON_Y = 99, FLOOR_FROM = 105;
+
+  let base, hoopPx, people, ctx, img, raf, last = 0, flashes = [];
+
+  function put(buf, X, Y, c, k = 1) {
+    X = Math.round(X); Y = Math.round(Y);
+    if (X < 0 || X >= W || Y < 0 || Y >= H) return;
+    const i = (Y * W + X) * 4;
+    buf[i] = c[0] * k; buf[i + 1] = c[1] * k; buf[i + 2] = c[2] * k; buf[i + 3] = 255;
+  }
+  // 코트 위 곡선을 촘촘히 찍어 1픽셀 선으로 그린다
+  function trace(buf, fn, from, to, c, step = 0.03) {
+    for (let t = from; t <= to; t += step) { const [x, y] = fn(t); const [X, Y] = proj(x, y); put(buf, X, Y, c, light(X)); }
+  }
+  // 코트 가운데가 조명을 받아 밝고 양 끝으로 갈수록 어둡다
+  const light = (X) => 1.06 - 0.4 * ((X - 160) / 170) ** 2;
+
+  function buildBase() {
+    const buf = new Uint8ClampedArray(W * H * 4);
+    for (let Y = 0; Y < H; Y++) {
+      for (let X = 0; X < W; X++) {
+        let c, k = 1;
+        if (Y >= FLOOR_FROM) {
+          const z = (F * CAM_H) / (Y + 0.5 - HORIZON);
+          const y = 50 - (z - CAM_D), x = 47 + ((X + 0.5 - 160) * z) / F;
+          const inCourt = x >= 0 && x <= 94 && y >= 0 && y <= 50;
+          const inKey = (x < 19 || x > 75) && y >= 17 && y <= 33;
+          const inCircle = (x - 47) ** 2 + (y - 25) ** 2 < 36;
+          if (!inCourt) c = C.apron;
+          else if (inKey || inCircle) c = C.paint;
+          else {
+            // 마루: 길이 방향 판자, 판자마다 이음매 위치와 색이 조금씩 다르다
+            const plank = Math.floor(y / 0.8), seg = Math.floor((x + hash(plank, 0) * 9) / 9);
+            const tone = (hash(plank, seg) - 0.5) * 26;
+            c = C.wood.map((v) => v + tone);
+          }
+          k = light(X);
+        } else if (Y >= RIBBON_Y) {
+          c = C.ribbon;
+        } else if (Y < 20) {
+          c = C.ceiling;
+        } else {
+          c = X % 64 < 2 ? C.stair : Math.floor((Y - 20) / 5) % 2 ? C.standA : C.standB;
+        }
+        put(buf, X, Y, c, k);
+      }
+    }
+    const L = C.line;
+    const seg = (x1, y1, x2, y2) => trace(buf, (t) => [x1 + (x2 - x1) * t, y1 + (y2 - y1) * t], 0, 1, L);
+    const arc = (cx, cy, r, a1, a2) => trace(buf, (t) => [cx + r * Math.cos(t), cy + r * Math.sin(t)], a1, a2, L, 0.03 / r);
+    // 거리에 비례해 샘플 간격이 늘어나지 않도록 직선은 길이에 맞춰 잘게 나눈다
+    const line = (x1, y1, x2, y2) => { const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1)); for (let i = 0; i < n; i++) seg(x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n, x1 + ((x2 - x1) * (i + 1)) / n, y1 + ((y2 - y1) * (i + 1)) / n); };
+    line(0, 0, 94, 0); line(0, 50, 94, 50); line(0, 0, 0, 50); line(94, 0, 94, 50); line(47, 0, 47, 50);
+    arc(47, 25, 6, 0, Math.PI * 2);
+    const a3 = Math.asin(22 / 23.75);
+    for (const [bx, d] of [[0, 1], [94, -1]]) {
+      const kx = bx + 19 * d;
+      line(bx, 17, kx, 17); line(bx, 33, kx, 33); line(kx, 17, kx, 33);
+      arc(kx, 25, 6, 0, Math.PI * 2);
+      line(bx, 3, bx + 14 * d, 3); line(bx, 47, bx + 14 * d, 47);
+      if (d > 0) arc(bx + 5.25, 25, 23.75, -a3, a3); else arc(bx - 5.25, 25, 23.75, Math.PI - a3, Math.PI + a3);
+    }
+    return buf;
+  }
+
+  // 골대는 관중 위에 겹치므로 따로 모아 매 프레임 마지막에 찍는다
+  function buildHoops() {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (const [bx, d] of [[0, 1], [94, -1]]) {
+      const bd = bx + 4 * d;
+      for (let t = 0; t <= 1; t += 0.01) { const [X, Y] = proj(bx - 4 * d + 8 * d * t, 25, 12.6); put(px, X, Y, C.pole); put(px, X, Y + 1, C.pole); }
+      for (let y = 22; y <= 28; y += 0.04) for (let h = 9.5; h <= 13; h += 0.04) {
+        const edge = y < 22.15 || y > 27.85 || h < 9.65 || h > 12.85;
+        const box = (Math.abs(y - 24) < 0.1 || Math.abs(y - 26) < 0.1) && h >= 10 && h <= 11.5 || (Math.abs(h - 10) < 0.1 || Math.abs(h - 11.5) < 0.1) && y >= 24 && y <= 26;
+        const [X, Y] = proj(bd, y, h);
+        put(px, X, Y, edge ? C.frame : box ? C.rim : C.glass);
+      }
+      const rx = bx + 5.25 * d;
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) for (let h = 8.6; h <= 10; h += 0.05) {
+        const r = 0.45 + (0.3 * (h - 8.6)) / 1.4, [X, Y] = proj(rx + r * Math.cos(a), 25 + r * Math.sin(a), h);
+        put(px, X, Y, C.net);
+      }
+      for (let a = 0; a < Math.PI * 2; a += 0.05) { const [X, Y] = proj(rx + 0.75 * Math.cos(a), 25 + 0.75 * Math.sin(a), 10); put(px, X, Y, C.rim); }
+    }
+    return px;
+  }
+
+  function buildPeople() {
+    const list = [];
+    for (let r = 0; 24 + r * 5 + 4 <= RIBBON_Y; r++) {
+      for (let x = (r % 2) * 2; x < W; x += 4) {
+        if (x % 64 < 3 || hash(r, x) < 0.08) continue;
+        const pick = (arr, s) => arr[Math.floor(hash(r * 7 + s, x) * arr.length)];
+        list.push({ x, y: 22 + r * 5, shirt: pick(SHIRTS, 1), hair: pick(HAIR, 2), skin: pick(SKIN, 3), dim: 0.35 + (0.6 * r) / 15, phase: hash(x, r) * 40 });
+      }
+    }
+    return list;
+  }
+
+  function frame(t) {
+    const buf = img.data;
+    buf.set(base);
+    for (const p of people) {
+      // 몇 명씩 번갈아 들썩인다
+      const up = Math.sin(t / 260 + p.phase) > 0.93 ? 1 : 0, y = p.y - up;
+      put(buf, p.x, y, p.hair, p.dim); put(buf, p.x + 1, y, p.hair, p.dim);
+      put(buf, p.x, y + 1, p.skin, p.dim); put(buf, p.x + 1, y + 1, p.skin, p.dim);
+      for (let dx = -0.4; dx <= 2; dx++) { put(buf, p.x + dx, y + 2, p.shirt, p.dim); put(buf, p.x + dx, y + 3, p.shirt, p.dim); }
+    }
+    // 리본 보드: 점등된 LED가 오른쪽으로 흐른다
+    const off = Math.floor(t / 70);
+    for (let X = 0; X < W; X += 2) for (let row = 0; row < 3; row++) {
+      const d = (X + off * 2) % 24, on = d >= row * 2 && d < row * 2 + 6 && (X + off * 2) % 96 < 60;
+      put(buf, X, RIBBON_Y + 1 + row * 2, on ? C.ledOn : C.ledOff);
+    }
+    const hp = hoopPx;
+    for (let i = 0; i < hp.length; i += 4) if (hp[i + 3]) { buf[i] = hp[i]; buf[i + 1] = hp[i + 1]; buf[i + 2] = hp[i + 2]; }
+    // 관중석 카메라 플래시
+    if (Math.random() < 0.06) { const p = people[Math.floor(Math.random() * people.length)]; flashes.push({ x: p.x, y: p.y, life: 2 }); }
+    flashes = flashes.filter((f) => {
+      const k = f.life / 2;
+      put(buf, f.x, f.y, C.frame); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(buf, f.x + dx, f.y + dy, C.frame, 0.6 * k);
+      return --f.life > 0;
+    });
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function loop(t) {
+    if (ctx.canvas.closest('[hidden]')) { raf = null; return; }
+    if (t - last > 110) { last = t; frame(t); }
+    raf = requestAnimationFrame(loop);
+  }
+
+  window.Arena = {
+    start(canvas) {
+      if (!ctx) {
+        ctx = canvas.getContext('2d');
+        img = ctx.createImageData(W, H);
+        base = buildBase(); hoopPx = buildHoops(); people = buildPeople();
+      }
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { frame(0); return; }
+      if (!raf) raf = requestAnimationFrame(loop);
+    },
+  };
+})();

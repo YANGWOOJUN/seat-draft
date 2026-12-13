@@ -154,24 +154,33 @@ function go(screen) {
 }
 
 function renderHome() {
-  const sel = $('classSelect');
-  sel.replaceChildren(...state.classes.map((c) => h('option', { value: c.id, selected: c.id === state.currentId }, c.name)));
   $('homeMsg').textContent = '';
+  // 반이 하나뿐이면 넘길 곳이 없으니 화살표를 숨긴다
+  for (const id of ['classPrev', 'classNext']) $(id).style.visibility = state.classes.length > 1 ? '' : 'hidden';
   renderHomeBoard();
+  Arena.start($('arenaCanvas'));
 }
 
-// 전광판 아래 흐르는 띠와 센터 코트의 반 이름
+// 전광판의 반 이름 줄과 아래로 흐르는 띠
 function renderHomeBoard() {
   const cls = cur();
   const last = cls.history[cls.history.length - 1];
   const lastText = last ? `지난 드래프트 ${+last.date.slice(5, 7)}월 ${+last.date.slice(8, 10)}일` : '첫 드래프트 대기 중';
-  const items = [cls.name, `학생 ${cls.students.length}명`, `좌석 ${Object.keys(cls.seats).length}개`, lastText];
+  const items = [`학생 ${cls.students.length}명`, `좌석 ${Object.keys(cls.seats).length}개`, lastText];
   // 같은 내용을 두 번 이어 붙여 -50%만큼 흘리면 끊김 없이 반복된다
   $('homeTicker').replaceChildren(...[...items, ...items].map((t) => h('span', {}, t)));
-  $('courtName').textContent = cls.name;
+  $('homeClass').textContent = cls.name;
 }
 
-$('classSelect').addEventListener('change', (e) => { state.currentId = e.target.value; save(); renderHomeBoard(); });
+function stepClass(d) {
+  const n = state.classes.length, i = state.classes.findIndex((c) => c.id === state.currentId);
+  state.currentId = state.classes[(i + d + n) % n].id;
+  save();
+  $('homeMsg').textContent = '';
+  renderHomeBoard();
+}
+$('classPrev').addEventListener('click', () => stepClass(-1));
+$('classNext').addEventListener('click', () => stepClass(1));
 
 // ---------------- 소리 (Web Audio 합성, 음원 파일 없음) ----------------
 let audio;
@@ -599,10 +608,10 @@ async function enterArena() {
   if (!reduce) {
     sfx.whoosh();
     const opt = (ms, easing = 'ease-in') => ({ duration: ms, easing, fill: 'forwards' });
-    document.querySelector('.home-panel').animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(24px)' }], opt(300, 'ease-out'));
+    for (const sel of ['.home-top', '#startBtn']) document.querySelector(sel).animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(24px)' }], opt(300, 'ease-out'));
     document.querySelector('.scoreboard').animate([{ transform: 'none' }, { transform: 'translateY(-75vh)' }], opt(1100));
-    document.querySelector('.court-plane').animate(
-      [{ transform: 'rotateX(64deg)' }, { transform: 'rotateX(22deg) scale(1.9)' }],
+    document.querySelector('.arena').animate(
+      [{ transform: 'none' }, { transform: 'scale(2.4)' }],
       opt(1300, 'cubic-bezier(.5,0,.3,1)')
     );
     await sleepRaw(900);
@@ -611,7 +620,7 @@ async function enterArena() {
 }
 async function fadeIntoShow() {
   // 홈 장면을 원래대로 돌려놓고(다음에 돌아왔을 때를 위해) 검은 화면을 걷어낸다
-  for (const sel of ['.home-panel', '.scoreboard', '.court-plane']) document.querySelector(sel).getAnimations().forEach((a) => a.cancel());
+  for (const sel of ['.home-top', '#startBtn', '.scoreboard', '.arena']) document.querySelector(sel).getAnimations().forEach((a) => a.cancel());
   $('startBtn').disabled = false;
   await $('fade').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-out', fill: 'forwards' }).finished;
 }

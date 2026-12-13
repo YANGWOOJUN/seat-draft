@@ -14,50 +14,31 @@
 
 <!-- 홈: 교실 TV에 그대로 보이는 화면이므로 비밀 정보 금지 -->
 <section id="home" class="screen">
-  <!-- 원근감 있는 코트 바닥: 센터 서클에 반 이름 -->
-  <div class="home-court" aria-hidden="true">
-    <svg class="court-plane" viewBox="0 0 940 500" preserveAspectRatio="none">
-      <g class="court-paint">
-        <rect x="0" y="170" width="190" height="160"/>
-        <rect x="750" y="170" width="190" height="160"/>
-        <circle cx="470" cy="250" r="60"/>
-      </g>
-      <g class="court-lines">
-        <rect x="4" y="4" width="932" height="492"/>
-        <path d="M470 4V190M470 310V496"/>
-        <circle cx="470" cy="250" r="60"/>
-        <rect x="0" y="170" width="190" height="160"/>
-        <rect x="750" y="170" width="190" height="160"/>
-        <circle cx="190" cy="250" r="60"/>
-        <circle cx="750" cy="250" r="60"/>
-        <path d="M0 30H140A237 237 0 0 1 140 470H0"/>
-        <path d="M940 30H800A237 237 0 0 0 800 470H940"/>
-      </g>
-      <text id="courtName" x="470" y="262" class="court-name"></text>
-    </svg>
-    <div class="court-light"></div>
+  <!-- 픽셀 도트 경기장 (320x180으로 그려 확대) -->
+  <canvas id="arenaCanvas" class="arena" width="320" height="180" aria-hidden="true"></canvas>
+
+  <div class="home-top">
+    <p class="privacy">학생 정보는 이 컴퓨터의 브라우저에만 저장됩니다</p>
+    <nav class="home-menu">
+      <button id="historyBtn" class="btn-text">지난 자리표</button>
+      <button id="settingsBtn" class="btn-text">교사 설정</button>
+    </nav>
   </div>
 
   <div class="home-wrap">
     <div class="scoreboard">
-      <div class="led led-home" aria-label="자리 드래프트">
+      <div class="led led-home">
         <div class="led-main"><div class="led-text">자리 드래프트</div></div>
+        <div class="led-class-row">
+          <button id="classPrev" class="led-arrow" aria-label="이전 반"><svg viewBox="0 0 10 12"><path d="M9 0v12L0 6z"/></svg></button>
+          <div class="led-class" id="homeClass" aria-live="polite"></div>
+          <button id="classNext" class="led-arrow" aria-label="다음 반"><svg viewBox="0 0 10 12"><path d="M1 0v12l9-6z"/></svg></button>
+        </div>
         <div class="led-ticker"><div class="led-ticker-track" id="homeTicker"></div></div>
       </div>
     </div>
-    <div class="home-panel">
-      <label class="field">
-        <span>반</span>
-        <select id="classSelect"></select>
-      </label>
-      <button id="startBtn" class="btn btn-primary btn-big">드래프트 시작</button>
-      <p id="homeMsg" class="home-msg" role="status"></p>
-      <div class="home-links">
-        <button id="historyBtn" class="btn btn-text">지난 자리표</button>
-        <button id="settingsBtn" class="btn btn-text">교사 설정</button>
-      </div>
-      <p class="privacy">학생 정보는 이 컴퓨터의 브라우저에만 저장됩니다.</p>
-    </div>
+    <button id="startBtn" class="btn-start">드래프트 시작</button>
+    <p id="homeMsg" class="home-msg" role="status"></p>
   </div>
 </section>
 
@@ -171,6 +152,7 @@
 <div id="fade" class="fade" aria-hidden="true"></div>
 
 <script src="assign.js"></script>
+<script src="arena.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
