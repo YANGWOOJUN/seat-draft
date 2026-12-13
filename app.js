@@ -356,8 +356,10 @@ async function flyBall(from, to, ms) {
   ], ms, 'linear');
 }
 
-function waitShoot() {
+// 교사가 버튼(스페이스바)을 누를 때까지 대기 — 룰렛과 슛 모두 수동 진행
+function waitShoot(label = '슛') {
   if (skipAll) return Promise.resolve();
+  $('shootBtn').textContent = label;
   setMode('wait');
   return new Promise((resolve) => {
     shootResolve = () => { shootResolve = null; setMode('play'); resolve(); };
@@ -468,7 +470,6 @@ async function rimBounces(n) {
 // 림 위를 빙글빙글 — 점점 느려지는 슬로모션 + 심장 박동
 async function rimRoll(ms) {
   cam.classList.add('tense');
-  camSay('…', 'tense');
   const beat = setInterval(sfx.heart, 650);
   sfx.heart();
   const th0 = ballPos.x >= 500 ? 0 : Math.PI;
@@ -497,7 +498,6 @@ async function popOut() {
   shakeCam();
   sfx.ooh();
   cam.classList.remove('tense');
-  camSay(['튕겨 나갔다!', '아깝다!', '림 아웃!', '안 들어가!'][Math.floor(Math.random() * 4)], 'out');
   await moveBall([
     { x: ballPos.x + side * 230, y: 110, s: 1.2, r: ballPos.r + 200, offset: 0.45, easing: 'ease-in' },
     { x: ballPos.x + side * 700, y: 560, s: 1.4, r: ballPos.r + 400, o: 0 },
@@ -510,9 +510,9 @@ async function celebrate(k, sid, text) {
   sfx.buzzer();
   sfx.cheer();
   confetti();
-  camSay(text, 'in');
+  camSay(seatLabel(k), 'in');
   $('camShooter').textContent = nameOf(sid);
-  $('camResult').textContent = seatLabel(k);
+  $('camResult').textContent = text;
   await sleep(1900);
 }
 
@@ -535,7 +535,7 @@ async function visitHoop(k, sid, style) {
     if (goal) await dropIn();
     else await popOut();
   }
-  if (goal) await celebrate(k, sid, style === 'free' ? '자유투 성공!' : style === 'swish' ? '클린슛!' : '들어갔다!!');
+  if (goal) await celebrate(k, sid, style === 'free' ? '자유투' : '');
   await camClose();
 }
 
@@ -612,6 +612,8 @@ async function startShow() {
       if (kind === 'last') await ledFlash('마지막 자리', 1200);
       // 룰렛 후보는 아직 자리를 못 받은 학생들
       const pool = show.order.slice(i).map(nameOf);
+      if (i > 0) ledSet('');
+      await waitShoot('다음 순위 추첨');
       await ledRoll(pool, nameOf(sid), kind === 'last' ? 1200 : 2600);
       parkBall();
       await waitShoot();
