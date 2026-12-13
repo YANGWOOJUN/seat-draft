@@ -70,6 +70,8 @@ select option { background: var(--arena); }
 .led-text, .led-reel span { font-family: var(--display); font-weight: 400; text-align: center; white-space: nowrap; line-height: 1.25; }
 .led-reel { display: flex; flex-direction: column; will-change: transform; }
 .led-reel span { display: block; height: 1.25em; }
+/* Black Han Sans는 글자가 기준선 위에만 있고 아래 여백(21%)이 비어 있어 줄 가운데보다 .09em 높게 앉는다 */
+.led-text, .led-reel span, .led-class, .led-ticker-track span { position: relative; top: .09em; }
 .led-main.blink .led-reel { animation: blink .22s steps(1) 4; }
 @keyframes blink { 50% { opacity: 0; } }
 
