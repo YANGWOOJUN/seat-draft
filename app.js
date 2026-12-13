@@ -346,6 +346,7 @@ function repaintFloor() {
   paintQueued = false;
   if (!show || $('show').hidden) return;
   const floor = document.querySelector('.floor'), cv = $('floorCanvas'), P = pxUnit(), fr = floor.getBoundingClientRect();
+  if (!fr.width || !fr.height) return; // 인쇄 중 등 바닥이 안 보일 때
   cv.width = Math.ceil(fr.width / P); cv.height = Math.ceil(fr.height / P);
   cv.style.width = cv.width * P + 'px'; cv.style.height = cv.height * P + 'px';
   // 튀어 오르는(pop) 중에도 흔들리지 않게 변형 없는 골대 칸 위치와 백보드 높이로 잰다
@@ -431,7 +432,9 @@ function placeStudent(sid) {
   show.filled[k] = sid;
   const hp = hoopEl(k);
   hp.classList.add('filled', 'pop');
-  hp.querySelector('.hname').textContent = nameOf(sid);
+  const nm = hp.querySelector('.hname');
+  nm.textContent = nameOf(sid);
+  nm.style.setProperty('--n', nm.textContent.length);
   $('jtNum').textContent = Object.keys(show.filled).length;
 }
 
@@ -922,7 +925,7 @@ async function printEntry(className, entry, view) {
       const k = `${r},${c}`;
       grid.append(seatSet.has(k)
         ? h('div', { class: 'p-hoop' + (bySeat[k] ? '' : ' empty') },
-            h('div', { class: 'p-board' }, bySeat[k] || '빈자리'), h('div', { class: 'p-rim' }), h('div', { class: 'p-net' }))
+            h('div', { class: 'p-board', style: `--n:${(bySeat[k] || '').length}` }, bySeat[k] || '빈자리'), h('div', { class: 'p-rim' }), h('div', { class: 'p-net' }))
         : h('div'));
     }
   const front = h('div', { class: 'p-front' }, teacher ? '칠판과 교탁 (교사가 서서 보는 방향)' : '칠판과 교탁');

@@ -160,10 +160,11 @@ select option { background: var(--arena); }
 /* 백보드 사이 가로·세로 간격을 같게: 세로엔 림+그물(약 6.5칸)이 있으니 가로 여백을 그 절반만큼 더 준다 */
 .hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 1.2vmin calc(1.2vmin + var(--px) * 3.25); }
 /* 골대 그림은 floorCanvas(도트)가 그린다. 여기선 자리·크기·이름만 */
-.hoop .board { width: 100%; flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 2px 4px; overflow: hidden; }
+.hoop .board { width: 100%; flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 2px 4px; overflow: hidden; container-type: size; }
+/* 이름은 백보드에 맞춰 최대한 크게: 글자 수(--n)로 너비를 나눠 긴 이름도 한 줄에 들어가게 */
 .hoop .hname {
   position: relative; z-index: 1; font-family: var(--display); text-align: center; line-height: 1.1; word-break: keep-all;
-  font-size: clamp(14px, 2.8vmin, 38px);
+  font-size: clamp(12px, min(calc(84cqw / max(3, var(--n, 3))), 62cqh), 72px); white-space: nowrap;
 }
 .hoop .rim { width: 50%; height: calc(var(--px) * 1.5); }
 .hoop .net { width: 44%; height: calc(var(--px) * 5); }
@@ -288,13 +289,13 @@ dialog h3 { margin-top: 0; }
 @media print {
   body { background: #fff; color: #0F1B2E; }
   body > *:not(#printArea) { display: none !important; }
-  #printArea { display: block; font-family: var(--ui); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #printArea { display: flex; flex-direction: column; height: 191mm; font-family: var(--ui); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .p-head { display: flex; align-items: center; gap: 3mm; margin-bottom: 4mm; }
   .p-ball { width: 9mm; height: 9mm; image-rendering: pixelated; }
   .p-head h1 { font-family: var(--display); font-weight: 400; font-size: 24pt; line-height: 1; margin: 0; }
   .p-meta { margin-left: auto; font-size: 10pt; color: #4A5568; }
   .p-court {
-    position: relative; padding: 5mm 7mm 6mm; border: 1.4mm solid #0F1B2E;
+    position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 5mm 7mm 6mm; border: 1.4mm solid #0F1B2E;
     background: repeating-linear-gradient(180deg, #F8EDDF 0 4mm, #F3E4D1 4mm 4.3mm);
   }
   /* 하프라인과 센터서클: 자리보다 뒤에 연하게 */
@@ -305,11 +306,11 @@ dialog h3 { margin-top: 0; }
     font-family: var(--display); font-size: 13pt; color: #fff; background: #0F1B2E;
   }
   .p-court.teacher .p-front { margin: 5mm auto 0; }
-  .p-grid { position: relative; z-index: 1; display: grid; column-gap: 4mm; row-gap: 3mm; }
-  .p-hoop { display: flex; flex-direction: column; align-items: center; break-inside: avoid; }
+  .p-grid { position: relative; z-index: 1; flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); column-gap: 5mm; row-gap: 4mm; }
+  .p-hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; break-inside: avoid; container-type: size; }
   .p-board {
-    width: 100%; height: clamp(9mm, calc(140mm / var(--rows) - 9mm), 19mm); display: grid; place-items: center; padding: 0 1mm;
-    font-family: var(--display); font-size: 15pt; line-height: 1.05; text-align: center; word-break: keep-all;
+    width: 100%; flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 1mm;
+    font-family: var(--display); font-size: clamp(9pt, min(calc(80cqw / max(3, var(--n, 3))), 40cqh), 26pt); white-space: nowrap; line-height: 1.05; text-align: center; word-break: keep-all;
     border: .9mm solid #0F1B2E;
     /* 계단처럼 깎은 모서리 = 도트 느낌 */
     clip-path: polygon(.9mm 0, calc(100% - .9mm) 0, 100% .9mm, 100% calc(100% - .9mm), calc(100% - .9mm) 100%, .9mm 100%, 0 calc(100% - .9mm), 0 .9mm);
