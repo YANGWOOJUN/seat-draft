@@ -289,11 +289,7 @@
 
   // ---- 쇼 화면 바닥: 위에서 내려다본 농구 코트 + 골대들을 한 장의 도트 그림으로 ----
   // 화면 1칸 = --px. 캔버스를 바닥 크기/칸 크기로 만들고 CSS로 정수배 확대한다
-  const FLOOR = { glass: [200, 225, 245, 0.2], glare: [255, 255, 255, 0.28], navy: rgb('#13213A'), out: rgb('#05090F'), led: rgb('#FFB000') };
-  function blend(buf, w, h, X, Y, c, a) {
-    if (X < 0 || X >= w || Y < 0 || Y >= h) return;
-    const i = (Y * w + X) * 4; for (let k = 0; k < 3; k++) buf[i + k] = buf[i + k] * (1 - a) + c[k] * a; buf[i + 3] = 255;
-  }
+  const FLOOR = { board: rgb('#D9E3EE'), navy: rgb('#13213A'), out: rgb('#05090F'), led: rgb('#FFB000') };
   function paintFloor(canvas, items, blink) {
     const w = canvas.width, h = canvas.height, g = canvas.getContext('2d'), im = g.createImageData(w, h), b = im.data;
     const p = (X, Y, c, k = 1) => { X = Math.round(X); Y = Math.round(Y); if (X < 0 || X >= w || Y < 0 || Y >= h) return; const i = (Y * w + X) * 4; b[i] = c[0] * k; b[i + 1] = c[1] * k; b[i + 2] = c[2] * k; b[i + 3] = 255; };
@@ -302,12 +298,11 @@
     const toX = (x) => m + (x / 94) * cw, toY = (y) => m + (y / 50) * ch;
     for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) {
       const x = ((X + 0.5 - m) / cw) * 94, y = ((Y + 0.5 - m) / ch) * 50;
-      const inKey = (x < 19 || x > 75) && y > 17 && y < 33, inCircle = ((x - 47) / 6) ** 2 + ((y - 25) / 6) ** 2 < 1;
+      // 바닥은 배경이라 대비를 낮게: 골대와 이름이 먼저 보여야 한다
       if (x < 0 || x > 94 || y < 0 || y > 50) p(X, Y, C.apron);
-      else if (inKey || inCircle) p(X, Y, C.paint);
       else {
         const plank = Math.floor(Y / 4), off = Math.floor(hash(plank, 3) * 40), seg = Math.floor((X + off) / 40);
-        p(X, Y, C.wood.map((v) => v + (hash(plank, seg) - 0.5) * 24), (X + off) % 40 === 0 || Y % 4 === 3 ? 0.88 : 1);
+        p(X, Y, C.wood.map((v) => v + (hash(plank, seg) - 0.5) * 10), (X + off) % 40 === 0 || Y % 4 === 3 ? 0.95 : 1);
       }
     }
     // 코트 라인: 곡선도 칸 단위로 찍어 1칸 두께 계단선
@@ -318,14 +313,7 @@
     const arc = (cx, cy, r, a1, a2) => { for (let t = a1; t <= a2; t += 0.004) lp(toX(cx + r * Math.cos(t)), toY(cy + r * Math.sin(t))); };
     seg(0, 0, 94, 0); seg(0, 50, 94, 50); seg(0, 0, 0, 50); seg(94, 0, 94, 50); seg(47, 0, 47, 50);
     arc(47, 25, 6, 0, Math.PI * 2);
-    const a3 = Math.asin(22 / 23.75);
-    for (const [bx, d] of [[0, 1], [94, -1]]) {
-      const kx = bx + 19 * d;
-      seg(bx, 17, kx, 17); seg(bx, 33, kx, 33); seg(kx, 17, kx, 33);
-      arc(kx, 25, 6, 0, Math.PI * 2);
-      seg(bx, 3, bx + 14 * d, 3); seg(bx, 47, bx + 14 * d, 47);
-      if (d > 0) arc(5.25, 25, 23.75, -a3, a3); else arc(88.75, 25, 23.75, Math.PI - a3, Math.PI + a3);
-    }
+    // 페인트존·3점선은 골대에 잘려 조각만 보여서 테두리·하프라인·센터서클만 남긴다
     // 골대: 어두운 외곽선 → 흰 테두리 → 유리(또는 이름판) → 빨간 사각형 / 림 / 그물
     for (const it of items) {
       const { x, y, w: bw, h: bh } = it.board;
@@ -337,10 +325,7 @@
         if (edge) p(X, Y, frame);
         else if (it.filled) p(X, Y, FLOOR.navy);
         else {
-          blend(b, w, h, X, Y, FLOOR.glass, FLOOR.glass[3]);
-          // 사선 반사광 두 줄 (계단)
-          const d = X - x - (y + bh - Y) * 1.6;
-          if ((d > bw * 0.08 && d < bw * 0.08 + 3) || (d > bw * 0.17 && d < bw * 0.17 + 1.5)) blend(b, w, h, X, Y, FLOOR.glare, FLOOR.glare[3]);
+          p(X, Y, FLOOR.board); // 유리처럼 바닥이 비치면 어수선해서 불투명 판
         }
       }
       if (!it.filled) {
