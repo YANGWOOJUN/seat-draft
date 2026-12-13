@@ -3,7 +3,13 @@ const STORAGE_KEY = 'seatDraft.v1';
 const $ = (id) => document.getElementById(id);
 const sleepRaw = (ms) => new Promise((r) => setTimeout(r, ms));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const seatLabel = (k) => { const [r, c] = SeatAlgo.parse(k); return `${r + 1}줄 ${c + 1}번`; };
+// 번호는 통로(꺼진 칸)를 빼고 그 줄의 실제 좌석만 왼쪽부터 센다
+function seatLabel(k, cls = (show && show.cls) || cur()) {
+  const [r, c] = SeatAlgo.parse(k);
+  if (!(k in cls.seats)) return `${r + 1}줄 통로`;
+  const nth = Object.keys(cls.seats).filter((x) => { const [r2, c2] = SeatAlgo.parse(x); return r2 === r && c2 <= c; }).length;
+  return `${r + 1}줄 ${nth}번`;
+}
 
 // 텍스트는 항상 textContent로 들어가므로 이름에 HTML이 섞여도 안전하다
 function h(tag, props = {}, ...kids) {
@@ -151,9 +157,21 @@ function renderHome() {
   const sel = $('classSelect');
   sel.replaceChildren(...state.classes.map((c) => h('option', { value: c.id, selected: c.id === state.currentId }, c.name)));
   $('homeMsg').textContent = '';
+  renderHomeBoard();
 }
 
-$('classSelect').addEventListener('change', (e) => { state.currentId = e.target.value; save(); });
+// 전광판 아래 흐르는 띠와 센터 코트의 반 이름
+function renderHomeBoard() {
+  const cls = cur();
+  const last = cls.history[cls.history.length - 1];
+  const lastText = last ? `지난 드래프트 ${+last.date.slice(5, 7)}월 ${+last.date.slice(8, 10)}일` : '첫 드래프트 대기 중';
+  const items = [cls.name, `학생 ${cls.students.length}명`, `좌석 ${Object.keys(cls.seats).length}개`, lastText];
+  // 같은 내용을 두 번 이어 붙여 -50%만큼 흘리면 끊김 없이 반복된다
+  $('homeTicker').replaceChildren(...[...items, ...items].map((t) => h('span', {}, t)));
+  $('courtName').textContent = cls.name;
+}
+
+$('classSelect').addEventListener('change', (e) => { state.currentId = e.target.value; save(); renderHomeBoard(); });
 
 // ---------------- 소리 (Web Audio 합성, 음원 파일 없음) ----------------
 let audio;
