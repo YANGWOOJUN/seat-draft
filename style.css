@@ -260,6 +260,7 @@ dialog h3 { margin-top: 0; }
 .toast.show { opacity: 1; }
 
 #printArea { display: none; }
+.fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 60; }
 
 @media (prefers-reduced-motion: reduce) {
   .hoop.pop .board, .shake, .ball.dribble svg, .led-main.blink .led-reel, .led-home, .led-ticker-track { animation: none; }

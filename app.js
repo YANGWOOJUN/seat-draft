@@ -590,6 +590,32 @@ async function shoot(sid, kind) {
   cam.classList.remove('tense');
 }
 
+// 홈 → 쇼 입장: 전광판이 올라가고 코트가 평평해지며 다가온 뒤, 검게 어두워졌다 쇼 화면으로 밝아진다
+async function enterArena() {
+  const fade = $('fade');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('startBtn').disabled = true;
+  sfx.cheer();
+  if (!reduce) {
+    sfx.whoosh();
+    const opt = (ms, easing = 'ease-in') => ({ duration: ms, easing, fill: 'forwards' });
+    document.querySelector('.home-panel').animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(24px)' }], opt(300, 'ease-out'));
+    document.querySelector('.scoreboard').animate([{ transform: 'none' }, { transform: 'translateY(-75vh)' }], opt(1100));
+    document.querySelector('.court-plane').animate(
+      [{ transform: 'rotateX(64deg)' }, { transform: 'rotateX(22deg) scale(1.9)' }],
+      opt(1300, 'cubic-bezier(.5,0,.3,1)')
+    );
+    await sleepRaw(900);
+  }
+  await fade.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, fill: 'forwards' }).finished;
+}
+async function fadeIntoShow() {
+  // 홈 장면을 원래대로 돌려놓고(다음에 돌아왔을 때를 위해) 검은 화면을 걷어낸다
+  for (const sel of ['.home-panel', '.scoreboard', '.court-plane']) document.querySelector(sel).getAnimations().forEach((a) => a.cancel());
+  $('startBtn').disabled = false;
+  await $('fade').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-out', fill: 'forwards' }).finished;
+}
+
 async function startShow() {
   const cls = cur();
   const res = SeatAlgo.assign(cls);
@@ -599,6 +625,7 @@ async function startShow() {
     return;
   }
   ac();
+  await enterArena();
   const benefitIds = SeatAlgo.shuffle(Object.keys(cls.benefit));
   const others = SeatAlgo.shuffle(cls.students.map((s) => s.id).filter((id) => !(id in cls.benefit)));
   show = { cls, assign: res.assign, order: [...benefitIds, ...others], filled: {}, done: false };
@@ -606,6 +633,7 @@ async function startShow() {
 
   go('show');
   renderCourt();
+  fadeIntoShow();
   $('jtClass').textContent = cls.name;
   $('jtNum').textContent = '0';
   $('jtTotal').textContent = show.order.length;
