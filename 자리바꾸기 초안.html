@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seat Draft · 농구 자리바꾸기</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏀</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 홈: 교실 TV에 그대로 보이는 화면이므로 비밀 정보 금지 -->
+<section id="home" class="screen">
+  <div class="home-wrap">
+    <div class="brand">
+      <div class="brand-kicker">● LIVE FROM YOUR CLASSROOM</div>
+      <h1>SEAT <span>DRAFT</span></h1>
+      <p>농구 자리바꾸기</p>
+    </div>
+    <div class="home-card glass">
+      <label class="field">
+        <span>반 선택</span>
+        <select id="classSelect"></select>
+      </label>
+      <button id="startBtn" class="btn btn-primary btn-big">🏀 자리 바꾸기 시작</button>
+      <p id="homeMsg" class="home-msg" role="status"></p>
+      <div class="home-row">
+        <button id="historyBtn" class="btn btn-ghost">📋 지난 자리표 · 인쇄</button>
+        <button id="settingsBtn" class="btn btn-ghost">⚙ 교사 설정</button>
+      </div>
+    </div>
+    <p class="privacy">학생 정보는 이 컴퓨터의 브라우저에만 저장되고, 어디로도 전송되지 않아요.</p>
+  </div>
+</section>
+
+<!-- 쇼 -->
+<section id="show" class="screen" hidden>
+  <header class="jumbotron glass">
+    <div class="jt-left"><span class="live">● LIVE</span> <b id="jtClass"></b></div>
+    <div class="jt-center">
+      <div class="jt-title" id="jtTitle">SEAT DRAFT</div>
+      <div class="jt-front">▲ FRONT · 칠판</div>
+    </div>
+    <div class="jt-count"><b id="jtNum">0</b><span> / <span id="jtTotal">0</span></span></div>
+  </header>
+  <div class="coach"><span>COACH</span> 교탁</div>
+  <main id="court" class="court"></main>
+  <footer class="lower-third">
+    <div id="ltPlay" class="lt-play">
+      <div class="lt-num" id="ltNum">#1</div>
+      <div class="lt-name"><span id="ltTag" class="lt-tag"></span><b id="ltName"></b></div>
+      <button id="skipBtn" class="btn btn-ghost" title="스페이스바">⏩ 건너뛰기</button>
+      <button id="skipAllBtn" class="btn btn-ghost">⏭ 남은 학생 모두</button>
+      <button class="btn btn-ghost mute-btn" aria-label="소리 켜기/끄기">🔊</button>
+    </div>
+    <div id="ltDone" class="lt-play" hidden>
+      <div class="lt-num">FINAL</div>
+      <div class="lt-name"><b>자리 확정!</b></div>
+      <button id="printTeacherBtn" class="btn btn-primary">🖨 교탁용 인쇄 (교사 시점)</button>
+      <button id="printStudentBtn" class="btn btn-ghost">🖨 학생 시점 인쇄</button>
+      <button id="homeBtn" class="btn btn-ghost">🏠 처음으로</button>
+    </div>
+  </footer>
+
+  <div id="ball" class="ball" hidden aria-hidden="true">
+    <svg viewBox="0 0 100 100"><defs><radialGradient id="bg" cx="35%" cy="30%"><stop offset="0" stop-color="#fdba74"/><stop offset=".55" stop-color="#ea580c"/><stop offset="1" stop-color="#7c2d12"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(#bg)"/><g fill="none" stroke="#3b1406" stroke-width="3"><path d="M2 50h96M50 2v96"/><path d="M16 16c14 14 14 54 0 68M84 16c-14 14-14 54 0 68"/></g></svg>
+  </div>
+
+  <div id="rimcam" class="rimcam" hidden>
+    <div class="rc-label"><span id="rcSeat"></span><b id="rcName"></b></div>
+    <div class="rc-stage">
+      <div class="rc-board"></div>
+      <div class="rc-rim"></div>
+      <div class="rc-net"></div>
+      <div id="rcSpinner" class="rc-spinner"><div id="rcBall" class="rc-ball"></div></div>
+    </div>
+    <div id="rcText" class="rc-text"></div>
+  </div>
+
+  <div id="banner" class="banner" hidden><small id="bannerSub"></small><b id="bannerMain"></b></div>
+</section>
+
+<!-- 교사 설정 -->
+<section id="settings" class="screen" hidden>
+  <header class="set-head">
+    <h2>⚙ 교사 설정 <small>학생들에게 이 화면이 보이지 않게 주의하세요</small></h2>
+    <button id="settingsDoneBtn" class="btn btn-primary">완료</button>
+  </header>
+  <div id="checkPanel" class="check-panel"></div>
+  <nav class="tabs" role="tablist">
+    <button data-tab="class" role="tab">반</button>
+    <button data-tab="layout" role="tab">자리 배치도</button>
+    <button data-tab="students" role="tab">학생 명단</button>
+    <button data-tab="secret" role="tab">🔒 비밀 설정</button>
+    <button data-tab="benefit" role="tab">🏀 자유투(좌석선택권)</button>
+    <button data-tab="data" role="tab">기록 · 백업</button>
+  </nav>
+  <div id="setBody" class="set-body"></div>
+</section>
+
+<dialog id="historyDialog" class="glass">
+  <h3>📋 지난 자리표</h3>
+  <div id="historyList"></div>
+  <form method="dialog"><button class="btn btn-ghost">닫기</button></form>
+</dialog>
+
+<dialog id="pinDialog" class="glass">
+  <form id="pinForm">
+    <h3>🔒 교사 PIN</h3>
+    <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN">
+    <p id="pinMsg" class="home-msg"></p>
+    <div class="home-row">
+      <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">취소</button>
+      <button class="btn btn-primary">확인</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="printArea"></div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="assign.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,747 @@
+// Seat Draft — 화면, 설정, 쇼 연출. 배정 로직은 assign.js(SeatAlgo).
+const STORAGE_KEY = 'seatDraft.v1';
+const $ = (id) => document.getElementById(id);
+const sleepRaw = (ms) => new Promise((r) => setTimeout(r, ms));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const seatLabel = (k) => { const [r, c] = SeatAlgo.parse(k); return `${r + 1}줄 ${c + 1}번`; };
+
+// 텍스트는 항상 textContent로 들어가므로 이름에 HTML이 섞여도 안전하다
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (['value', 'checked', 'selected', 'disabled', 'hidden'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ---------------- 상태 / 저장 ----------------
+const clampInt = (v, min, max, def) => (Number.isInteger(v) && v >= min && v <= max ? v : def);
+const SEAT_RE = /^\d{1,2},\d{1,2}$/;
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+// localStorage와 가져오기 파일은 신뢰 경계 — 반 데이터는 반드시 여기를 거친다.
+// 편집 후 일관성 정리(지워진 학생/좌석 참조 제거)에도 그대로 재사용한다.
+function sanitizeClass(raw) {
+  if (!isObj(raw)) return null;
+  const rows = clampInt(raw.rows, 1, 12, 5);
+  const cols = clampInt(raw.cols, 1, 14, 8);
+  const inGrid = (k) => typeof k === 'string' && SEAT_RE.test(k) && SeatAlgo.parse(k)[0] < rows && SeatAlgo.parse(k)[1] < cols;
+
+  const seats = {};
+  if (isObj(raw.seats)) for (const [k, g] of Object.entries(raw.seats)) if (inGrid(k) && ['', 'M', 'F'].includes(g)) seats[k] = g;
+
+  const students = [];
+  const ids = new Set();
+  for (const s of Array.isArray(raw.students) ? raw.students.slice(0, 80) : []) {
+    if (!isObj(s) || typeof s.id !== 'string' || !s.id || s.id.length > 40 || ids.has(s.id)) continue;
+    const name = typeof s.name === 'string' ? s.name.trim().slice(0, 20) : '';
+    if (!name) continue;
+    ids.add(s.id);
+    students.push({ id: s.id, name, gender: ['M', 'F'].includes(s.gender) ? s.gender : '' });
+  }
+
+  const seatMap = (m) => {
+    const out = {};
+    if (isObj(m)) for (const [sid, k] of Object.entries(m)) if (ids.has(sid) && k in seats) out[sid] = k;
+    return out;
+  };
+  const zones = {};
+  if (isObj(raw.zones)) for (const [sid, n] of Object.entries(raw.zones)) if (ids.has(sid) && Number.isInteger(n) && n >= 1 && n < rows) zones[sid] = n;
+
+  const sepSeen = new Set();
+  const separations = [];
+  for (const p of Array.isArray(raw.separations) ? raw.separations : []) {
+    if (!Array.isArray(p) || p.length !== 2) continue;
+    const [a, b] = p;
+    const key = [a, b].sort().join('|');
+    if (a !== b && ids.has(a) && ids.has(b) && !sepSeen.has(key)) { sepSeen.add(key); separations.push([a, b]); }
+  }
+
+  const history = [];
+  for (const e of Array.isArray(raw.history) ? raw.history.slice(-50) : []) {
+    if (!isObj(e) || typeof e.date !== 'string' || !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(e.date) || !isObj(e.assign) || !isObj(e.names)) continue;
+    const assign = {}, names = {};
+    for (const [sid, k] of Object.entries(e.assign))
+      if (typeof k === 'string' && SEAT_RE.test(k) && typeof e.names[sid] === 'string') { assign[sid] = k; names[sid] = e.names[sid].slice(0, 20); }
+    history.push({
+      date: e.date,
+      rows: clampInt(e.rows, 1, 12, rows),
+      cols: clampInt(e.cols, 1, 14, cols),
+      seats: Array.isArray(e.seats) ? e.seats.filter((k) => typeof k === 'string' && SEAT_RE.test(k)) : Object.values(assign),
+      assign, names,
+    });
+  }
+
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 40) : newId(),
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 30) : '새 반',
+    rows, cols, seats, students,
+    fixed: seatMap(raw.fixed),
+    benefit: seatMap(raw.benefit),
+    zones, separations,
+    avoidLastPairs: raw.avoidLastPairs !== false,
+    history,
+  };
+}
+
+function defaultClass(name = '2학년 3반', withSample = true) {
+  // 2인 짝 3분단, 분단 사이 통로
+  const seats = {};
+  for (let r = 0; r < 5; r++) for (const c of [0, 1, 3, 4, 6, 7]) seats[`${r},${c}`] = '';
+  const sample = '김민준 이서연 박지훈 최유나 정하늘 강도윤 조하은 윤시우 장서아 임준서 한지우 오예린 서건우 신채원 권태양 황수아 안도현 송지민 류현우 전다인 홍예준 고은서 문승현 양소율'.split(' ');
+  return sanitizeClass({
+    id: newId(), name, rows: 5, cols: 8, seats,
+    students: withSample ? sample.map((n) => ({ id: newId(), name: n })) : [],
+  });
+}
+
+function loadState() {
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch { /* 깨진 데이터는 새로 시작 */ }
+  const classes = (isObj(raw) && Array.isArray(raw.classes) ? raw.classes : []).map(sanitizeClass).filter(Boolean).slice(0, 30);
+  if (!classes.length) classes.push(defaultClass());
+  const currentId = isObj(raw) && classes.some((c) => c.id === raw.currentId) ? raw.currentId : classes[0].id;
+  return {
+    classes, currentId,
+    // PIN은 TV 화면 노출 방지용 잠금일 뿐 보안 장치가 아니라 평문으로 둔다 (설정 화면에 안내 문구 있음)
+    pin: isObj(raw) && typeof raw.pin === 'string' && /^\d{4,8}$/.test(raw.pin) ? raw.pin : '',
+    muted: isObj(raw) && raw.muted === true,
+  };
+}
+
+let state = loadState();
+const cur = () => state.classes.find((c) => c.id === state.currentId);
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    toast('저장에 실패했어요. 브라우저 저장 공간을 확인해 주세요.');
+  }
+}
+
+// 편집 후 호출: 참조 정리 + 저장
+function commit() {
+  const i = state.classes.findIndex((c) => c.id === state.currentId);
+  state.classes[i] = sanitizeClass(state.classes[i]);
+  save();
+}
+
+// ---------------- 화면 전환 ----------------
+function go(screen) {
+  for (const id of ['home', 'show', 'settings']) $(id).hidden = id !== screen;
+  if (screen === 'home') renderHome();
+  if (screen === 'settings') renderSettings();
+}
+
+function renderHome() {
+  const sel = $('classSelect');
+  sel.replaceChildren(...state.classes.map((c) => h('option', { value: c.id, selected: c.id === state.currentId }, c.name)));
+  $('homeMsg').textContent = '';
+}
+
+$('classSelect').addEventListener('change', (e) => { state.currentId = e.target.value; save(); });
+
+// ---------------- 소리 (Web Audio 합성, 음원 파일 없음) ----------------
+let audio;
+function ac() {
+  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+function tone(freq, dur, type = 'sine', vol = 0.2, endFreq) {
+  if (state.muted) return;
+  const a = ac(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(a.destination);
+  o.start(t);
+  o.stop(t + dur);
+}
+function noise(dur, freq, vol = 0.2, q = 1, swell = false) {
+  if (state.muted) return;
+  const a = ac(), t = a.currentTime;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = buf;
+  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(swell ? 0.001 : vol, t);
+  if (swell) g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(t);
+}
+const sfx = {
+  whoosh: () => noise(0.4, 900, 0.25, 0.8),
+  rim: () => { tone(520, 0.18, 'triangle', 0.3); tone(1300, 0.1, 'sine', 0.08); },
+  tick: () => tone(700 + Math.random() * 200, 0.05, 'triangle', 0.07),
+  swish: () => noise(0.35, 3500, 0.35, 0.6),
+  buzzer: () => { tone(160, 0.6, 'square', 0.09); tone(240, 0.6, 'sawtooth', 0.05); },
+  cheer: () => noise(1.6, 1100, 0.22, 0.4, true),
+  pop: () => tone(880, 0.08, 'sine', 0.12, 1320),
+};
+function renderMute() {
+  for (const b of document.querySelectorAll('.mute-btn')) b.textContent = state.muted ? '🔇' : '🔊';
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.mute-btn')) return;
+  state.muted = !state.muted;
+  save();
+  renderMute();
+});
+
+// ---------------- 쇼 ----------------
+let show = null;
+let skipNow = false, skipAll = false, wake = null;
+
+// 건너뛰기를 누르면 즉시 깨어나는 대기
+function sleep(ms) {
+  if (skipNow || skipAll) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(t); wake = null; resolve(); };
+    const t = setTimeout(done, ms);
+    wake = done;
+  });
+}
+function requestSkip(all) {
+  if (!show || show.done) return;
+  if (all) skipAll = true; else skipNow = true;
+  if (wake) wake();
+}
+async function anim(el, frames, ms, easing = 'ease-in-out') {
+  const a = el.animate(frames, { duration: ms, easing, fill: 'forwards' });
+  await sleep(ms);
+  a.cancel();
+  Object.assign(el.style, frames[frames.length - 1]);
+}
+
+function renderCourt() {
+  const cls = show.cls;
+  const court = $('court');
+  // 좌석이 하나도 없는 열은 통로라 좁게
+  const colHas = (c) => Object.keys(cls.seats).some((k) => SeatAlgo.parse(k)[1] === c);
+  const rowHas = (r) => Object.keys(cls.seats).some((k) => SeatAlgo.parse(k)[0] === r);
+  court.style.gridTemplateColumns = Array.from({ length: cls.cols }, (_, c) => (colHas(c) ? 'minmax(0,1fr)' : 'minmax(0,.35fr)')).join(' ');
+  court.style.gridTemplateRows = Array.from({ length: cls.rows }, (_, r) => (rowHas(r) ? 'minmax(0,1fr)' : 'minmax(0,.3fr)')).join(' ');
+  const cells = [];
+  for (let r = 0; r < cls.rows; r++)
+    for (let c = 0; c < cls.cols; c++) {
+      const k = `${r},${c}`;
+      cells.push(k in cls.seats
+        ? h('div', { class: 'hoop', 'data-key': k }, h('div', { class: 'board' }, h('span', { class: 'hname' })), h('div', { class: 'rim' }), h('div', { class: 'net' }))
+        : h('div', { class: 'gap' }));
+    }
+  court.replaceChildren(...cells);
+}
+const hoopEl = (k) => document.querySelector(`.hoop[data-key="${k}"]`);
+function rimPoint(k) {
+  const r = hoopEl(k).querySelector('.rim').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top };
+}
+
+async function banner(sub, main, ms) {
+  $('bannerSub').textContent = sub;
+  $('bannerMain').textContent = main;
+  const b = $('banner');
+  b.hidden = false;
+  b.animate([{ opacity: 0, transform: 'scale(1.3)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 250, easing: 'ease-out' });
+  await sleep(ms);
+  b.hidden = true;
+}
+
+function setShooter(i, sid, tag) {
+  $('ltNum').textContent = `#${i + 1}`;
+  $('ltName').textContent = show.cls.students.find((s) => s.id === sid).name;
+  $('ltTag').textContent = tag;
+}
+
+function placeStudent(sid) {
+  const k = show.assign[sid];
+  show.filled[k] = sid;
+  const hp = hoopEl(k);
+  hp.classList.add('filled', 'pop');
+  hp.querySelector('.hname').textContent = show.cls.students.find((s) => s.id === sid).name;
+  $('jtNum').textContent = Object.keys(show.filled).length;
+}
+
+const ballEl = $('ball');
+function ballAt(p) {
+  const s = ballEl.offsetWidth / 2;
+  return `translate(${p.x - s}px, ${p.y - s}px)`;
+}
+async function flyBall(from, to, ms) {
+  const mid = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - window.innerHeight * 0.18 };
+  ballEl.hidden = false;
+  sfx.whoosh();
+  await anim(ballEl, [
+    { transform: ballAt(from) + ' scale(1) rotate(0deg)' },
+    { transform: ballAt(mid) + ' scale(1.7) rotate(240deg)', offset: 0.5 },
+    { transform: ballAt(to) + ' scale(.9) rotate(480deg)' },
+  ], ms, 'linear');
+}
+
+// 림 줌인: 공이 림을 돌다가 들어가거나(final) 튕겨 나간다
+async function rimRoll(k, name, rollMs, outMs, final, quick) {
+  const cam = $('rimcam'), spin = $('rcSpinner'), rb = $('rcBall'), txt = $('rcText');
+  $('rcSeat').textContent = seatLabel(k);
+  $('rcName').textContent = name;
+  txt.textContent = '';
+  txt.className = 'rc-text';
+  rb.style.top = '0%';
+  rb.style.opacity = '1';
+  rb.style.scale = '1';
+  cam.hidden = false;
+  cam.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+
+  const turns = quick ? 0.5 : 1.6 + Math.random() * 1.4;
+  const ticks = setInterval(sfx.tick, 140);
+  const start = Math.random() * 360;
+  await anim(spin, [{ transform: `rotate(${start}deg)` }, { transform: `rotate(${start + turns * 360}deg)` }], rollMs, 'cubic-bezier(.15,.55,.35,1)');
+  clearInterval(ticks);
+
+  if (final) {
+    sfx.swish();
+    txt.textContent = quick ? 'SWISH!' : '골!';
+    txt.classList.add('in');
+    await anim(rb, [{ top: '0%', scale: '1', opacity: '1' }, { top: '50%', scale: '.35', opacity: '0' }], outMs, 'ease-in');
+    sfx.buzzer();
+    sfx.cheer();
+  } else {
+    sfx.rim();
+    txt.textContent = '튕김!';
+    txt.classList.add('out');
+    $('rimcam').querySelector('.rc-stage').classList.add('shake');
+    await anim(rb, [{ top: '0%', scale: '1', opacity: '1' }, { top: '-70%', scale: '1.4', opacity: '0' }], outMs, 'ease-out');
+    $('rimcam').querySelector('.rc-stage').classList.remove('shake');
+  }
+  cam.hidden = true;
+}
+
+function pickBounces() {
+  const r = Math.random();
+  return r < 0.4 ? 0 : r < 0.85 ? 1 : 2;
+}
+// 한 명당 6초 이내가 되도록 튕김 횟수가 많을수록 각 단계를 짧게
+const TIMING = [{ fly: 900, roll: 1700, out: 450 }, { fly: 650, roll: 1150, out: 350 }, { fly: 480, roll: 780, out: 280 }];
+
+async function shoot(sid, kind) {
+  const target = show.assign[sid];
+  const name = show.cls.students.find((s) => s.id === sid).name;
+  const open = Object.keys(show.cls.seats).filter((k) => !show.filled[k] && k !== target);
+  const bounces = kind === 'free' ? 0 : Math.min(pickBounces(), open.length);
+  const path = [...SeatAlgo.shuffle(open).slice(0, bounces), target];
+  const T = kind === 'free' ? { fly: 1000, roll: 600, out: 400 } : TIMING[bounces];
+
+  const lt = $('ltName').getBoundingClientRect();
+  let from = { x: lt.left + lt.width / 2, y: lt.top - 10 };
+  for (let i = 0; i < path.length && !skipNow && !skipAll; i++) {
+    const k = path[i];
+    const hp = hoopEl(k);
+    hp.classList.add('target');
+    const to = rimPoint(k);
+    await flyBall(from, to, T.fly);
+    if (!skipNow && !skipAll) {
+      ballEl.hidden = true;
+      await rimRoll(k, name, T.roll, T.out, i === path.length - 1, kind === 'free');
+    }
+    hp.classList.remove('target');
+    from = to;
+  }
+  ballEl.hidden = true;
+  $('rimcam').hidden = true;
+}
+
+async function startShow() {
+  const cls = cur();
+  const res = SeatAlgo.assign(cls);
+  if (!res.ok) {
+    // 교실 TV에 보이는 화면이라 구체적인 이유(비밀 설정)는 말하지 않는다
+    $('homeMsg').textContent = '아직 시작할 수 없어요. 교사 설정 맨 위의 점검 결과를 확인해 주세요.';
+    return;
+  }
+  ac();
+  const benefitIds = SeatAlgo.shuffle(Object.keys(cls.benefit));
+  const others = SeatAlgo.shuffle(cls.students.map((s) => s.id).filter((id) => !(id in cls.benefit)));
+  show = { cls, assign: res.assign, order: [...benefitIds, ...others], filled: {}, done: false };
+  skipNow = skipAll = false;
+
+  go('show');
+  renderCourt();
+  $('jtClass').textContent = cls.name;
+  $('jtTitle').textContent = 'SEAT DRAFT';
+  $('jtNum').textContent = '0';
+  $('jtTotal').textContent = show.order.length;
+  $('ltPlay').hidden = false;
+  $('ltDone').hidden = true;
+  setShooter(0, show.order[0], '');
+
+  sfx.buzzer();
+  await banner(cls.name, 'SEAT DRAFT', 1600);
+
+  for (let i = 0; i < show.order.length; i++) {
+    const sid = show.order[i];
+    skipNow = false;
+    const kind = sid in cls.benefit ? 'free' : i === show.order.length - 1 ? 'last' : 'normal';
+    setShooter(i, sid, kind === 'free' ? '자유투' : kind === 'last' ? 'LAST SHOT' : '');
+    if (skipAll) {
+      placeStudent(sid);
+      sfx.pop();
+      await sleepRaw(70);
+      continue;
+    }
+    if (kind === 'free') await banner('FREE THROW · 좌석선택권', '자유투!', 1100);
+    if (kind === 'last') await banner('LAST SHOT', '마지막 자리!', 1100);
+    await shoot(sid, kind);
+    placeStudent(sid);
+    await sleep(500);
+  }
+  finishShow();
+}
+
+function finishShow() {
+  show.done = true;
+  skipNow = skipAll = false; // 남은 학생 모두를 눌렀어도 마지막 배너는 보이게
+  const cls = show.cls;
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const names = {};
+  for (const s of cls.students) names[s.id] = s.name;
+  // 끝까지 진행된 판만 저장 — 도중 새로고침은 무효
+  show.entry = {
+    date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`,
+    rows: cls.rows, cols: cls.cols, seats: Object.keys(cls.seats), assign: show.assign, names,
+  };
+  cls.history.push(show.entry);
+  commit();
+  $('jtTitle').textContent = 'FINAL';
+  $('ltPlay').hidden = true;
+  $('ltDone').hidden = false;
+  sfx.cheer();
+  banner('SEAT DRAFT', 'COMPLETE', 1500);
+}
+
+$('startBtn').addEventListener('click', startShow);
+$('skipBtn').addEventListener('click', () => requestSkip(false));
+$('skipAllBtn').addEventListener('click', () => requestSkip(true));
+$('homeBtn').addEventListener('click', () => { show = null; go('home'); });
+$('printTeacherBtn').addEventListener('click', () => printEntry(show.cls.name, show.entry, 'teacher'));
+$('printStudentBtn').addEventListener('click', () => printEntry(show.cls.name, show.entry, 'student'));
+document.addEventListener('keydown', (e) => {
+  if ($('show').hidden || !show) return;
+  if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); requestSkip(false); }
+  // 잘못 시작했을 때: 저장 없이 처음으로 (스펙: 도중 중단은 무효)
+  if (e.key === 'Escape' && !show.done) location.reload();
+});
+
+// ---------------- 인쇄 ----------------
+// teacher 시점: 교탁에 서서 학생을 보는 방향이라 180° 뒤집고 칠판이 종이 아래쪽
+function printEntry(className, entry, view) {
+  const teacher = view === 'teacher';
+  const bySeat = {};
+  for (const [sid, k] of Object.entries(entry.assign)) bySeat[k] = entry.names[sid];
+  const seatSet = new Set(entry.seats);
+  const rows = [...Array(entry.rows).keys()];
+  const cols = [...Array(entry.cols).keys()];
+  if (teacher) { rows.reverse(); cols.reverse(); }
+  const colHas = (c) => entry.seats.some((k) => SeatAlgo.parse(k)[1] === c);
+
+  const grid = h('div', { class: 'p-grid', style: `grid-template-columns:${cols.map((c) => (colHas(c) ? '1fr' : '.35fr')).join(' ')}` });
+  for (const r of rows)
+    for (const c of cols) {
+      const k = `${r},${c}`;
+      grid.append(seatSet.has(k)
+        ? h('div', { class: 'p-seat' + (bySeat[k] ? '' : ' empty') }, bySeat[k] || '빈자리')
+        : h('div'));
+    }
+  const front = h('div', { class: 'p-front' }, teacher ? '▼ 칠판 · 교탁 (여기 서서 보는 방향)' : '▲ 칠판 · 교탁');
+  $('printArea').replaceChildren(
+    h('div', { class: 'p-title' }, h('h1', {}, `${className} 자리표`), h('span', {}, `${entry.date} · ${teacher ? '교사 시점' : '학생 시점'}`)),
+    teacher ? '' : front, grid, teacher ? front : ''
+  );
+  window.print();
+}
+
+// ---------------- 지난 자리표 ----------------
+$('historyBtn').addEventListener('click', () => {
+  const cls = cur();
+  const list = $('historyList');
+  list.replaceChildren(
+    ...(cls.history.length
+      ? [...cls.history].reverse().map((e) => h('div', { class: 'hist-item' },
+          h('span', {}, e.date),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn btn-sm btn-primary', onclick: () => printEntry(cls.name, e, 'teacher') }, '🖨 교사 시점'),
+            h('button', { class: 'btn btn-sm btn-ghost', onclick: () => printEntry(cls.name, e, 'student') }, '🖨 학생 시점'))))
+      : [h('p', { class: 'hint' }, '아직 저장된 자리표가 없어요.')])
+  );
+  $('historyDialog').showModal();
+});
+
+// ---------------- 교사 설정 ----------------
+$('settingsBtn').addEventListener('click', () => {
+  if (!state.pin) return go('settings');
+  $('pinInput').value = '';
+  $('pinMsg').textContent = '';
+  $('pinDialog').showModal();
+});
+$('pinForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if ($('pinInput').value === state.pin) { $('pinDialog').close(); go('settings'); }
+  else $('pinMsg').textContent = 'PIN이 달라요.';
+});
+$('settingsDoneBtn').addEventListener('click', () => go('home'));
+
+let tab = 'class';
+for (const b of document.querySelectorAll('.tabs button'))
+  b.addEventListener('click', () => { tab = b.dataset.tab; renderSettings(); });
+
+function renderSettings() {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  renderCheck();
+  $('setBody').replaceChildren(...TABS[tab](cur()));
+}
+// 편집 → 정리·저장 → 다시 그리기
+function update(fn) {
+  fn(cur());
+  commit();
+  renderSettings();
+}
+
+function renderCheck() {
+  const cls = cur();
+  const res = SeatAlgo.assign(cls);
+  const p = $('checkPanel');
+  p.className = 'check-panel ' + (res.ok ? 'ok' : 'bad');
+  const seatsN = Object.keys(cls.seats).length;
+  p.replaceChildren(
+    h('b', {}, res.ok ? `✅ 시작할 수 있어요 · 학생 ${cls.students.length}명 / 좌석 ${seatsN}개` : '⚠ 아직 시작할 수 없어요'),
+    (res.errors.length || res.warnings.length) ? h('ul', {}, [...res.errors, ...res.warnings].map((m) => h('li', {}, m))) : ''
+  );
+}
+
+const studentOptions = (cls, selected, blank = '학생 선택') => [
+  h('option', { value: '' }, blank),
+  ...cls.students.map((s) => h('option', { value: s.id, selected: s.id === selected }, s.name)),
+];
+const seatOptions = (cls, selected, blank = '없음') => [
+  h('option', { value: '' }, blank),
+  ...Object.keys(cls.seats).sort((a, b) => { const [r1, c1] = SeatAlgo.parse(a), [r2, c2] = SeatAlgo.parse(b); return r1 - r2 || c1 - c2; })
+    .map((k) => h('option', { value: k, selected: k === selected }, seatLabel(k) + (cls.seats[k] ? ` (${cls.seats[k] === 'M' ? '남' : '여'})` : ''))),
+];
+
+const TABS = {
+  class(cls) {
+    return [
+      h('div', { class: 'card' },
+        h('h3', {}, '반 이름'),
+        h('div', { class: 'row' },
+          h('input', { type: 'text', value: cls.name, maxlength: 30, 'aria-label': '반 이름', onchange: (e) => update((c) => { c.name = e.target.value; }) }),
+          h('button', { class: 'btn', onclick: () => { const c = defaultClass('새 반', false); state.classes.push(c); state.currentId = c.id; save(); renderSettings(); toast('새 반을 만들었어요. 배치도와 명단을 채워 주세요.'); } }, '+ 새 반 만들기'),
+          h('button', { class: 'btn btn-danger', onclick: () => {
+            if (state.classes.length === 1) return toast('반이 하나뿐이라 지울 수 없어요.');
+            if (!confirm(`'${cls.name}'의 명단, 설정, 기록을 모두 지울까요?`)) return;
+            state.classes = state.classes.filter((c) => c.id !== cls.id);
+            state.currentId = state.classes[0].id;
+            save(); renderSettings();
+          } }, '이 반 삭제')),
+        h('p', { class: 'hint' }, '다른 반 편집은 홈 화면에서 반을 바꾼 뒤 다시 들어오세요.')),
+      h('div', { class: 'card' },
+        h('h3', {}, '🔒 설정 잠금 PIN'),
+        h('p', { class: 'hint' }, '교실 TV에 연결된 채로 실수로 설정 화면이 열리는 것을 막아요. 4~8자리 숫자, 비우면 잠금 해제. (화면 잠금일 뿐 보안 장치는 아니에요. 브라우저 개발자 도구로는 볼 수 있어요.)'),
+        h('div', { class: 'row' },
+          h('input', { type: 'password', inputmode: 'numeric', maxlength: 8, id: 'pinSet', placeholder: state.pin ? '설정됨 · 새 PIN 입력' : 'PIN 없음', 'aria-label': '새 PIN' }),
+          h('button', { class: 'btn', onclick: () => {
+            const v = $('pinSet').value.trim();
+            if (v && !/^\d{4,8}$/.test(v)) return toast('PIN은 4~8자리 숫자예요.');
+            state.pin = v; save(); renderSettings(); toast(v ? 'PIN을 설정했어요.' : 'PIN 잠금을 해제했어요.');
+          } }, '저장'))),
+    ];
+  },
+
+  layout(cls) {
+    const cycle = { undefined: '', '': 'M', M: 'F', F: undefined };
+    const editor = h('div', { class: 'editor', style: `grid-template-columns: repeat(${cls.cols}, 62px)` },
+      h('div', { class: 'front', style: `grid-column: 1 / -1` }, '▲ 칠판 · 교탁 (FRONT)'));
+    for (let r = 0; r < cls.rows; r++)
+      for (let c = 0; c < cls.cols; c++) {
+        const k = `${r},${c}`;
+        const g = cls.seats[k];
+        editor.append(h('button', {
+          class: 'cell' + (g !== undefined ? ' on' : '') + (g ? ' ' + g : ''),
+          title: seatLabel(k),
+          onclick: () => update((cl) => { const n = cycle[cl.seats[k]]; if (n === undefined) delete cl.seats[k]; else cl.seats[k] = n; }),
+        }, g === undefined ? '' : g === 'M' ? '남' : g === 'F' ? '여' : '좌석'));
+      }
+    const num = (label, key, max) => h('label', { class: 'row' }, label,
+      h('input', { type: 'number', min: 1, max, value: cls[key], style: 'width:70px', onchange: (e) => update((cl) => { cl[key] = Math.max(1, Math.min(max, parseInt(e.target.value, 10) || 1)); }) }));
+    return [
+      h('div', { class: 'card' },
+        h('h3', {}, '자리 배치도'),
+        h('p', { class: 'hint' }, '칸을 누를 때마다 빈칸 → 좌석 → 남 좌석 → 여 좌석 → 빈칸 순서로 바뀌어요. 빈칸은 통로가 돼요. 남/여 표시는 🔒 비밀이라 쇼 화면에는 절대 나오지 않아요.'),
+        h('div', { class: 'row' }, num('세로 줄 수', 'rows', 12), num('가로 칸 수', 'cols', 14),
+          h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (let r = 0; r < cl.rows; r++) for (let c = 0; c < cl.cols; c++) if (!(`${r},${c}` in cl.seats)) cl.seats[`${r},${c}`] = ''; }) }, '모두 좌석으로'),
+          h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (const k in cl.seats) cl.seats[k] = ''; }) }, '남/여 지정 모두 지우기')),
+        h('div', { class: 'legend' }, h('span', {}, h('i'), '좌석(상관없음)'), h('span', {}, h('i', { style: 'background:rgba(59,130,246,.5)' }), '남 좌석'), h('span', {}, h('i', { style: 'background:rgba(236,72,153,.5)' }), '여 좌석'), h('span', {}, h('i', { style: 'border-style:dashed;opacity:.5' }), '빈칸/통로')),
+        editor),
+    ];
+  },
+
+  students(cls) {
+    const ta = h('textarea', { placeholder: '한 줄에 한 명씩 붙여넣으세요.\n이름 뒤에 남/여를 붙이면 성별도 함께 입력돼요.\n예) 김민준 남\n    이서연 여\n    박지훈', 'aria-label': '학생 명단 붙여넣기' });
+    const genderSel = (s) => h('select', { 'aria-label': `${s.name} 성별`, onchange: (e) => update(() => { s.gender = e.target.value; }) },
+      h('option', { value: '', selected: !s.gender }, '—'), h('option', { value: 'M', selected: s.gender === 'M' }, '남'), h('option', { value: 'F', selected: s.gender === 'F' }, '여'));
+    return [
+      h('div', { class: 'card' },
+        h('h3', {}, '명단 붙여넣기'),
+        ta,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn btn-primary', onclick: () => update((cl) => {
+            for (const line of ta.value.split('\n')) {
+              const m = line.trim().match(/^(.+?)(?:\s+(남|여|M|F|m|f))?$/);
+              if (!m) continue;
+              const g = { 남: 'M', M: 'M', m: 'M', 여: 'F', F: 'F', f: 'F' }[m[2]] || '';
+              cl.students.push({ id: newId(), name: m[1].trim(), gender: g });
+            }
+          }) }, '명단에 추가'),
+          h('span', { class: 'hint' }, '성별은 선택 사항이에요. 남/여 좌석을 쓸 때만 필요해요.'))),
+      h('div', { class: 'card' },
+        h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, `학생 ${cls.students.length}명`),
+          cls.students.length ? h('button', { class: 'btn btn-sm btn-danger', onclick: () => { if (confirm('명단을 모두 지울까요? 고정석·자유투·떨어뜨리기 설정도 함께 지워져요.')) update((cl) => { cl.students = []; }); } }, '전체 삭제') : ''),
+        h('table', { class: 'list' },
+          h('tr', {}, h('th', {}, '#'), h('th', {}, '이름'), h('th', {}, '성별 🔒'), h('th', {}, '')),
+          cls.students.map((s, i) => h('tr', {},
+            h('td', {}, i + 1),
+            h('td', {}, h('input', { type: 'text', value: s.name, maxlength: 20, 'aria-label': '이름', onchange: (e) => update(() => { if (e.target.value.trim()) s.name = e.target.value; }) })),
+            h('td', {}, genderSel(s)),
+            h('td', {}, h('button', { class: 'btn btn-sm btn-danger', onclick: () => update((cl) => { cl.students = cl.students.filter((x) => x.id !== s.id); }) }, '삭제')))))),
+    ];
+  },
+
+  secret(cls) {
+    const nameOf = (id) => (cls.students.find((s) => s.id === id) || {}).name;
+    const zoneSel = (s) => h('select', { 'aria-label': `${s.name} 구역`, onchange: (e) => update((cl) => { if (e.target.value) cl.zones[s.id] = +e.target.value; else delete cl.zones[s.id]; }) },
+      h('option', { value: '' }, '제한 없음'),
+      Array.from({ length: cls.rows - 1 }, (_, i) => h('option', { value: i + 1, selected: cls.zones[s.id] === i + 1 }, `앞 ${i + 1}줄 안`)));
+    const fixSel = (s) => h('select', { 'aria-label': `${s.name} 고정석`, onchange: (e) => update((cl) => { if (e.target.value) cl.fixed[s.id] = e.target.value; else delete cl.fixed[s.id]; }) },
+      seatOptions(cls, cls.fixed[s.id]));
+    const a = h('select', { 'aria-label': '학생 A' }, studentOptions(cls));
+    const b = h('select', { 'aria-label': '학생 B' }, studentOptions(cls));
+    return [
+      h('p', { class: 'hint', style: 'color:#fdba74' }, '🔒 여기 설정은 쇼 화면과 인쇄물에 절대 나오지 않아요. 고정석 학생도 다른 학생처럼 슛을 쏘고, 공은 결국 지정한 자리로 들어가요.'),
+      h('div', { class: 'card' },
+        h('h3', {}, '떨어뜨리기'),
+        h('p', { class: 'hint' }, '두 학생이 앞뒤·옆·대각선으로 붙지 않게 해요.'),
+        h('div', { class: 'row' }, a, '↔', b,
+          h('button', { class: 'btn', onclick: () => {
+            if (!a.value || !b.value || a.value === b.value) return toast('서로 다른 두 학생을 골라 주세요.');
+            update((cl) => cl.separations.push([a.value, b.value]));
+          } }, '추가')),
+        cls.separations.length
+          ? h('div', { class: 'row' }, cls.separations.map(([x, y], i) => h('span', { class: 'btn btn-sm' }, `${nameOf(x)} ↔ ${nameOf(y)} `,
+              h('button', { class: 'btn btn-sm btn-danger', 'aria-label': '삭제', onclick: () => update((cl) => cl.separations.splice(i, 1)) }, '✕'))))
+          : h('p', { class: 'hint' }, '아직 없어요.')),
+      h('div', { class: 'card' },
+        h('label', { class: 'row' },
+          h('input', { type: 'checkbox', checked: cls.avoidLastPairs, onchange: (e) => update((cl) => { cl.avoidLastPairs = e.target.checked; }) }),
+          h('b', {}, '지난번 짝 피하기')),
+        h('p', { class: 'hint' }, '직전 자리표에서 짝이었던 학생끼리 다시 짝이 되지 않게 해요. 다른 조건 때문에 불가능하면 이번만 일부 풀고 위 점검 칸에 알려드려요.')),
+      h('div', { class: 'card' },
+        h('h3', {}, '고정석 · 구역'),
+        h('p', { class: 'hint' }, '고정석은 정확한 자리, 구역은 "앞 N줄 안 아무 데나"예요. 시력 문제라면 구역이 매번 같은 자리가 아니라서 덜 티가 나요.'),
+        cls.students.length
+          ? h('table', { class: 'list' }, h('tr', {}, h('th', {}, '이름'), h('th', {}, '고정석'), h('th', {}, '구역')),
+              cls.students.map((s) => h('tr', {}, h('td', {}, s.name), h('td', {}, fixSel(s)), h('td', {}, zoneSel(s)))))
+          : h('p', { class: 'hint' }, '먼저 학생 명단을 입력해 주세요.')),
+    ];
+  },
+
+  benefit(cls) {
+    const nameOf = (id) => (cls.students.find((s) => s.id === id) || {}).name;
+    const st = h('select', { 'aria-label': '학생' }, studentOptions(cls));
+    const se = h('select', { 'aria-label': '좌석' }, seatOptions(cls, '', '좌석 선택'));
+    const list = Object.entries(cls.benefit);
+    return [
+      h('div', { class: 'card' },
+        h('h3', {}, '🏀 자유투 = 좌석선택권'),
+        h('p', { class: 'hint' }, '좌석선택권을 받은 학생에게 원하는 자리를 미리 받아 여기에 입력하세요. 쇼 맨 처음에 "자유투!" 연출과 함께 그 자리로 바로 들어가요. 미리 받아두면 비밀 조건과 부딪히는 자리를 TV 앞이 아니라 조용히 조율할 수 있어요.'),
+        h('div', { class: 'row' }, st, '→', se,
+          h('button', { class: 'btn btn-primary', onclick: () => {
+            if (!st.value || !se.value) return toast('학생과 좌석을 골라 주세요.');
+            update((cl) => { cl.benefit[st.value] = se.value; });
+          } }, '추가')),
+        list.length
+          ? h('table', { class: 'list' }, list.map(([sid, k]) => h('tr', {}, h('td', {}, nameOf(sid)), h('td', {}, seatLabel(k)),
+              h('td', {}, h('button', { class: 'btn btn-sm btn-danger', onclick: () => update((cl) => { delete cl.benefit[sid]; }) }, '삭제')))))
+          : h('p', { class: 'hint' }, '이번에는 자유투 사용자가 없어요.')),
+    ];
+  },
+
+  data(cls) {
+    const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: importFile });
+    return [
+      h('div', { class: 'card' },
+        h('h3', {}, '지난 자리표 기록'),
+        h('p', { class: 'hint' }, '쇼가 끝날 때마다 자동 저장돼요. 다시 해야 한다면 여기서 해당 기록을 지우세요. ("지난번 짝 피하기"는 가장 최근 기록을 기준으로 해요.)'),
+        cls.history.length
+          ? [...cls.history].map((e, i) => ({ e, i })).reverse().map(({ e, i }) => h('div', { class: 'hist-item' }, h('span', {}, e.date),
+              h('div', { class: 'row' },
+                h('button', { class: 'btn btn-sm', onclick: () => printEntry(cls.name, e, 'teacher') }, '🖨 인쇄'),
+                h('button', { class: 'btn btn-sm btn-danger', onclick: () => { if (confirm(`${e.date} 기록을 지울까요?`)) update((cl) => cl.history.splice(i, 1)); } }, '삭제'))))
+          : h('p', { class: 'hint' }, '아직 기록이 없어요.')),
+      h('div', { class: 'card' },
+        h('h3', {}, '반 설정 파일 (다른 컴퓨터로 옮기기)'),
+        h('p', { class: 'hint' }, '교무실 PC에서 설정했다면 파일로 내보내 USB 등으로 교실 PC에 가져오세요. 파일에는 비밀 설정도 들어 있으니 보관에 주의하세요.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: () => exportClass(cls) }, '⬇ 이 반 내보내기'),
+          h('button', { class: 'btn', onclick: () => file.click() }, '⬆ 반 가져오기'), file)),
+    ];
+  },
+};
+
+function exportClass(cls) {
+  const blob = new Blob([JSON.stringify({ app: 'seat-draft', version: 1, class: cls }, null, 2)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `자리바꾸기_${cls.name}.json` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importFile(e) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const cls = isObj(data) && data.app === 'seat-draft' ? sanitizeClass(data.class) : null;
+    if (!cls) return toast('자리바꾸기 설정 파일이 아니에요.');
+    cls.id = newId(); // 같은 파일을 두 번 가져와도 충돌하지 않게
+    state.classes.push(cls);
+    state.currentId = cls.id;
+    save();
+    renderSettings();
+    toast(`'${cls.name}'을(를) 가져왔어요.`);
+  } catch {
+    toast('파일을 읽을 수 없어요.');
+  }
+}
+
+save(); // 처음 연 경우 예시 반을 바로 저장해 새로고침해도 같은 반이 유지되게
+renderMute();
+go('home');
