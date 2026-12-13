@@ -174,6 +174,23 @@
   }
   makeSprites();
 
+  // 공: 16x16 도트. 빛은 왼쪽 위, 4단 명암 + 어두운 테두리 + 솔기
+  (function ballSprite() {
+    const N = 16, R = 7.6, tones = ['#8A3A12', '#B8521C', '#D9692A', '#F0A060'].map(rgb), seam = rgb('#2A1208'), rimC = rgb('#5A220A');
+    let url = sprite(N, N, (b, p) => {
+      for (let Y = 0; Y < N; Y++) for (let X = 0; X < N; X++) {
+        const nx = (X + 0.5 - N / 2) / R, ny = (Y + 0.5 - N / 2) / R, d = Math.hypot(nx, ny);
+        if (d > 1) continue;
+        if (d > 0.88) { p(b, X, Y, rimC); continue; }
+        const nz = Math.sqrt(1 - d * d), l = -0.45 * nx - 0.55 * ny + 0.7 * nz;
+        const onSeam = Math.abs(ny) < 0.07 || Math.abs(nx) < 0.07 || Math.abs(Math.abs(nx) - (0.5 + 0.28 * ny * ny)) < 0.07;
+        p(b, X, Y, onSeam ? seam : tones[l > 0.8 ? 3 : l > 0.5 ? 2 : l > 0.2 ? 1 : 0]);
+      }
+    });
+    url = url.slice(4, -1);
+    document.querySelectorAll('.ball-sprite').forEach((el) => el.setAttribute('href', url));
+  })();
+
   window.Arena = {
     start(canvas) {
       if (!ctx) {

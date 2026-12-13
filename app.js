@@ -377,9 +377,9 @@ async function flyBall(from, to, ms) {
   ballEl.hidden = false;
   sfx.whoosh();
   await anim(ballEl, [
-    { transform: ballAt(from) + ' scale(1) rotate(0deg)', easing: 'ease-out' },
-    { transform: ballAt(mid) + ' scale(2) rotate(300deg)', offset: 0.5, easing: 'ease-in' },
-    { transform: ballAt(to) + ' scale(.9) rotate(600deg)' },
+    { transform: ballAt(from) + ' scale(1)', easing: 'ease-out' },
+    { transform: ballAt(mid) + ' scale(2)', offset: 0.5, easing: 'ease-in' },
+    { transform: ballAt(to) + ' scale(.9)' },
   ], ms, 'linear');
 }
 
@@ -397,7 +397,8 @@ function waitShoot(label = '슛') {
 const cam = $('cam'), camBall = $('camBall'), camNet = $('camNet');
 const ON_RIM = 303; // 공이 림 위에 얹혔을 때 중심 y
 let ballPos = { x: 500, y: 860, s: 2.6, r: 0, o: 1 };
-const tf = (p) => `translate(${p.x}px, ${p.y}px) scale(${p.s}) rotate(${p.r || 0}deg)`;
+// 도트 공은 회전하면 계단이 깨지고 명암 방향도 틀어져서 돌리지 않는다
+const tf = (p) => `translate(${p.x}px, ${p.y}px) scale(${p.s})`;
 
 (function buildNet() {
   let d = '';
