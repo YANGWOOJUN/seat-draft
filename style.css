@@ -142,31 +142,48 @@ select option { background: #0b0f1a; }
 .ball { position: fixed; left: 0; top: 0; width: clamp(34px, 6vmin, 72px); aspect-ratio: 1; z-index: 30; pointer-events: none; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, .5)); }
 .ball svg { width: 100%; height: 100%; display: block; }
 
-/* 위에서 본 림 줌인 */
-.rimcam {
-  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; align-content: center; gap: 2vh;
-  background: rgba(2, 4, 10, .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+/* 대기 중 드리블 */
+.ball.dribble svg { animation: dribble .45s ease-in infinite alternate; }
+@keyframes dribble { from { transform: translateY(-14px); } to { transform: translateY(10px) scale(1.05, .93); } }
+.btn-shoot {
+  background: var(--orange); border-color: #fdba74; color: #fff; font-weight: 900; border-radius: 14px;
+  font-size: clamp(18px, 3vmin, 34px) !important; padding: 0 1.4em; box-shadow: 0 0 30px rgba(249, 115, 22, .6);
+  animation: ready 1s ease-in-out infinite;
 }
-.rc-label { text-align: center; font-size: clamp(16px, 3vmin, 34px); margin-bottom: 5vmin; }
-.rc-label span { display: block; color: var(--orange); letter-spacing: 4px; font-size: .6em; font-weight: 800; }
-.rc-stage { position: relative; width: 44vmin; aspect-ratio: 1; }
-.rc-board { position: absolute; left: 10%; right: 10%; top: -9%; height: 4%; background: rgba(255, 255, 255, .85); border-radius: 3px; box-shadow: 0 0 20px rgba(255, 255, 255, .3); }
-.rc-rim { position: absolute; inset: 6%; border-radius: 50%; border: 2.2vmin solid var(--orange); box-shadow: 0 0 40px rgba(249, 115, 22, .6), inset 0 0 30px rgba(0, 0, 0, .6); }
-.rc-net {
-  position: absolute; inset: 14%; border-radius: 50%;
-  background: radial-gradient(circle, #000 0 30%, transparent 31%), repeating-conic-gradient(rgba(255, 255, 255, .28) 0 2deg, transparent 2deg 15deg);
+.btn-shoot:hover { background: #fb923c; }
+@keyframes ready { 50% { box-shadow: 0 0 50px rgba(249, 115, 22, .95); transform: scale(1.04); } }
+
+/* 정면 골대 클로즈업 */
+.cam {
+  position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255, 255, 255, .1), transparent 50%),
+    radial-gradient(ellipse at 50% 120%, rgba(168, 104, 47, .45), transparent 60%),
+    #05070d;
 }
-.rc-spinner { position: absolute; inset: 6%; }
-.rc-ball {
-  position: absolute; left: 50%; top: 0; width: 26%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fdba74, #ea580c 55%, #7c2d12);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, .6), inset -6px -6px 14px rgba(0, 0, 0, .35);
-}
-.rc-text { font-weight: 900; font-size: clamp(28px, 7vmin, 90px); letter-spacing: 2px; min-height: 1.2em; text-align: center; }
-.rc-text.in { color: var(--gold); text-shadow: 0 0 30px rgba(251, 191, 36, .8); }
-.rc-text.out { color: #fca5a5; }
+.cam-svg { width: min(100vw, 135vh); max-height: 94vh; transition: transform 1s ease; overflow: visible; }
+.cam.tense .cam-svg { transform: scale(1.14); }
+.cam::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 0 #000; transition: box-shadow .8s; }
+.cam.tense::after { box-shadow: inset 0 0 22vmin 10vmin rgba(0, 0, 0, .92); }
+.cam-board { fill: rgba(255, 255, 255, .07); stroke: rgba(255, 255, 255, .75); stroke-width: 5; }
+.cam-square { fill: none; stroke: rgba(255, 255, 255, .6); stroke-width: 5; }
+.cam-seat { fill: var(--orange); font-size: 46px; font-weight: 900; text-anchor: middle; letter-spacing: 4px; }
+.cam-bracket { fill: #64748b; }
+.cam-rim { fill: none; stroke: var(--orange); stroke-width: 11; stroke-linecap: round; filter: drop-shadow(0 0 8px rgba(249, 115, 22, .7)); }
+.cam-rim.back { stroke: #9a3412; }
+.cam-net path { stroke: rgba(255, 255, 255, .8); stroke-width: 2.6; fill: none; }
+.cam-net { transform-box: view-box; transform-origin: 500px 345px; }
+.cam-name { position: absolute; top: 3vh; left: 0; right: 0; text-align: center; z-index: 2; font-size: clamp(20px, 4.4vmin, 56px); font-weight: 900; }
+.cam-name span { display: block; color: var(--muted); font-size: .45em; letter-spacing: 6px; font-weight: 700; }
+.cam-name b { color: var(--gold); }
+.cam-text { position: absolute; bottom: 7vh; left: 0; right: 0; text-align: center; z-index: 2; font-weight: 900; font-size: clamp(40px, 11vmin, 150px); letter-spacing: -1px; }
+.cam-text.in { color: var(--gold); text-shadow: 0 0 40px rgba(251, 191, 36, .9); }
+.cam-text.out { color: #fca5a5; text-shadow: 0 0 30px rgba(239, 68, 68, .6); }
+.cam-text.tense { color: #fff; font-size: clamp(30px, 7vmin, 90px); opacity: .85; }
+.cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
+.confetti { position: absolute; left: 50%; top: 48%; width: 12px; height: 20px; border-radius: 2px; z-index: 4; pointer-events: none; }
 .shake { animation: shake .35s; }
-@keyframes shake { 25% { translate: -8px 0; } 50% { translate: 8px 4px; } 75% { translate: -4px -2px; } }
+@keyframes shake { 25% { translate: -10px 0; } 50% { translate: 10px 5px; } 75% { translate: -5px -3px; } }
 
 .banner {
   position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; text-align: center; pointer-events: none;

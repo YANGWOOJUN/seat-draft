@@ -49,7 +49,8 @@
     <div id="ltPlay" class="lt-play">
       <div class="lt-num" id="ltNum">#1</div>
       <div class="lt-name"><span id="ltTag" class="lt-tag"></span><b id="ltName"></b></div>
-      <button id="skipBtn" class="btn btn-ghost" title="스페이스바">⏩ 건너뛰기</button>
+      <button id="shootBtn" class="btn btn-shoot" title="스페이스바 / 엔터">🏀 슛!</button>
+      <button id="skipBtn" class="btn btn-ghost" title="→ 키" hidden>⏩ 건너뛰기</button>
       <button id="skipAllBtn" class="btn btn-ghost">⏭ 남은 학생 모두</button>
       <button class="btn btn-ghost mute-btn" aria-label="소리 켜기/끄기">🔊</button>
     </div>
@@ -66,15 +67,25 @@
     <svg viewBox="0 0 100 100"><defs><radialGradient id="bg" cx="35%" cy="30%"><stop offset="0" stop-color="#fdba74"/><stop offset=".55" stop-color="#ea580c"/><stop offset="1" stop-color="#7c2d12"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(#bg)"/><g fill="none" stroke="#3b1406" stroke-width="3"><path d="M2 50h96M50 2v96"/><path d="M16 16c14 14 14 54 0 68M84 16c-14 14-14 54 0 68"/></g></svg>
   </div>
 
-  <div id="rimcam" class="rimcam" hidden>
-    <div class="rc-label"><span id="rcSeat"></span><b id="rcName"></b></div>
-    <div class="rc-stage">
-      <div class="rc-board"></div>
-      <div class="rc-rim"></div>
-      <div class="rc-net"></div>
-      <div id="rcSpinner" class="rc-spinner"><div id="rcBall" class="rc-ball"></div></div>
-    </div>
-    <div id="rcText" class="rc-text"></div>
+  <!-- 정면 골대 클로즈업: 레이어 순서(림 뒤 → 공 → 그물 → 림 앞)로 공이 림 안으로 떨어지는 깊이감을 낸다 -->
+  <div id="cam" class="cam" hidden>
+    <div class="cam-name"><span id="camShooter"></span><b id="camResult"></b></div>
+    <svg class="cam-svg" viewBox="0 -90 1000 790" aria-hidden="true">
+      <defs><radialGradient id="camBg" cx="35%" cy="30%"><stop offset="0" stop-color="#fdba74"/><stop offset=".55" stop-color="#ea580c"/><stop offset="1" stop-color="#7c2d12"/></radialGradient></defs>
+      <rect x="290" y="40" width="420" height="270" rx="12" class="cam-board"/>
+      <rect x="435" y="185" width="130" height="105" class="cam-square"/>
+      <text id="camSeat" x="500" y="125" class="cam-seat"></text>
+      <rect x="486" y="306" width="28" height="30" class="cam-bracket"/>
+      <path d="M390 345 A110 22 0 0 1 610 345" class="cam-rim back"/>
+      <g id="camBall">
+        <circle r="44" fill="url(#camBg)"/>
+        <g fill="none" stroke="#3b1406" stroke-width="2.6"><path d="M-44 0h88M0 -44v88"/><path d="M-31 -31c12 12 12 50 0 62M31 -31c-12 12-12 50 0 62"/></g>
+      </g>
+      <g id="camNet" class="cam-net"></g>
+      <path d="M390 345 A110 22 0 0 0 610 345" class="cam-rim"/>
+    </svg>
+    <div id="camText" class="cam-text"></div>
+    <div id="camFlash" class="cam-flash"></div>
   </div>
 
   <div id="banner" class="banner" hidden><small id="bannerSub"></small><b id="bannerMain"></b></div>

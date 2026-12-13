@@ -163,7 +163,7 @@ function ac() {
   return audio;
 }
 function tone(freq, dur, type = 'sine', vol = 0.2, endFreq) {
-  if (state.muted) return;
+  if (state.muted || skipNow) return; // 건너뛰기 중엔 소리가 한꺼번에 터지지 않게
   const a = ac(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
   o.type = type;
   o.frequency.setValueAtTime(freq, t);
@@ -175,7 +175,7 @@ function tone(freq, dur, type = 'sine', vol = 0.2, endFreq) {
   o.stop(t + dur);
 }
 function noise(dur, freq, vol = 0.2, q = 1, swell = false) {
-  if (state.muted) return;
+  if (state.muted || skipNow) return; // 건너뛰기 중엔 소리가 한꺼번에 터지지 않게
   const a = ac(), t = a.currentTime;
   const buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
   const d = buf.getChannelData(0);
@@ -197,6 +197,10 @@ const sfx = {
   buzzer: () => { tone(160, 0.6, 'square', 0.09); tone(240, 0.6, 'sawtooth', 0.05); },
   cheer: () => noise(1.6, 1100, 0.22, 0.4, true),
   pop: () => tone(880, 0.08, 'sine', 0.12, 1320),
+  drum: () => { for (let i = 0; i < 12; i++) setTimeout(() => noise(0.06, 180, 0.3, 1.2), i * 50); },
+  heart: () => { tone(62, 0.16, 'sine', 0.6); setTimeout(() => tone(52, 0.2, 'sine', 0.45), 170); },
+  ooh: () => noise(1.3, 450, 0.25, 0.7, true),
+  zoom: () => noise(0.3, 2200, 0.12, 0.5),
 };
 function renderMute() {
   for (const b of document.querySelectorAll('.mute-btn')) b.textContent = state.muted ? '🔇' : '🔊';
@@ -210,7 +214,7 @@ document.addEventListener('click', (e) => {
 
 // ---------------- 쇼 ----------------
 let show = null;
-let skipNow = false, skipAll = false, wake = null;
+let skipNow = false, skipAll = false, wake = null, shootResolve = null;
 
 // 건너뛰기를 누르면 즉시 깨어나는 대기
 function sleep(ms) {
@@ -225,12 +229,16 @@ function requestSkip(all) {
   if (!show || show.done) return;
   if (all) skipAll = true; else skipNow = true;
   if (wake) wake();
+  if (all && shootResolve) shootResolve();
 }
 async function anim(el, frames, ms, easing = 'ease-in-out') {
   const a = el.animate(frames, { duration: ms, easing, fill: 'forwards' });
   await sleep(ms);
   a.cancel();
-  Object.assign(el.style, frames[frames.length - 1]);
+  const last = { ...frames[frames.length - 1] };
+  delete last.offset;
+  delete last.easing;
+  Object.assign(el.style, last);
 }
 
 function renderCourt() {
@@ -267,10 +275,16 @@ async function banner(sub, main, ms) {
   b.hidden = true;
 }
 
+const nameOf = (sid) => show.cls.students.find((s) => s.id === sid).name;
 function setShooter(i, sid, tag) {
   $('ltNum').textContent = `#${i + 1}`;
-  $('ltName').textContent = show.cls.students.find((s) => s.id === sid).name;
+  $('ltName').textContent = nameOf(sid);
   $('ltTag').textContent = tag;
+}
+// wait: 슛 버튼 대기 / play: 연출 중 / none: 끝
+function setMode(m) {
+  $('shootBtn').hidden = m !== 'wait';
+  $('skipBtn').hidden = m !== 'play';
 }
 
 function placeStudent(sid) {
@@ -278,95 +292,251 @@ function placeStudent(sid) {
   show.filled[k] = sid;
   const hp = hoopEl(k);
   hp.classList.add('filled', 'pop');
-  hp.querySelector('.hname').textContent = show.cls.students.find((s) => s.id === sid).name;
+  hp.querySelector('.hname').textContent = nameOf(sid);
   $('jtNum').textContent = Object.keys(show.filled).length;
 }
 
+// --- 배치도 위를 나는 공 ---
 const ballEl = $('ball');
 function ballAt(p) {
   const s = ballEl.offsetWidth / 2;
   return `translate(${p.x - s}px, ${p.y - s}px)`;
 }
+function launchPoint() {
+  const lt = $('ltName').getBoundingClientRect();
+  return { x: lt.left + lt.width / 2, y: lt.top - ballEl.offsetWidth };
+}
+function parkBall() {
+  ballEl.hidden = false;
+  ballEl.style.transform = ballAt(launchPoint());
+  ballEl.classList.add('dribble');
+}
 async function flyBall(from, to, ms) {
-  const mid = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - window.innerHeight * 0.18 };
+  ballEl.classList.remove('dribble');
+  const mid = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - window.innerHeight * 0.3 };
   ballEl.hidden = false;
   sfx.whoosh();
   await anim(ballEl, [
-    { transform: ballAt(from) + ' scale(1) rotate(0deg)' },
-    { transform: ballAt(mid) + ' scale(1.7) rotate(240deg)', offset: 0.5 },
-    { transform: ballAt(to) + ' scale(.9) rotate(480deg)' },
+    { transform: ballAt(from) + ' scale(1) rotate(0deg)', easing: 'ease-out' },
+    { transform: ballAt(mid) + ' scale(2) rotate(300deg)', offset: 0.5, easing: 'ease-in' },
+    { transform: ballAt(to) + ' scale(.9) rotate(600deg)' },
   ], ms, 'linear');
 }
 
-// 림 줌인: 공이 림을 돌다가 들어가거나(final) 튕겨 나간다
-async function rimRoll(k, name, rollMs, outMs, final, quick) {
-  const cam = $('rimcam'), spin = $('rcSpinner'), rb = $('rcBall'), txt = $('rcText');
-  $('rcSeat').textContent = seatLabel(k);
-  $('rcName').textContent = name;
-  txt.textContent = '';
-  txt.className = 'rc-text';
-  rb.style.top = '0%';
-  rb.style.opacity = '1';
-  rb.style.scale = '1';
-  cam.hidden = false;
-  cam.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+function waitShoot() {
+  if (skipAll) return Promise.resolve();
+  setMode('wait');
+  return new Promise((resolve) => {
+    shootResolve = () => { shootResolve = null; setMode('play'); resolve(); };
+  });
+}
 
-  const turns = quick ? 0.5 : 1.6 + Math.random() * 1.4;
-  const ticks = setInterval(sfx.tick, 140);
-  const start = Math.random() * 360;
-  await anim(spin, [{ transform: `rotate(${start}deg)` }, { transform: `rotate(${start + turns * 360}deg)` }], rollMs, 'cubic-bezier(.15,.55,.35,1)');
-  clearInterval(ticks);
+// --- 정면 골대 클로즈업 (SVG 좌표 1000x700, 림 중심 500,345) ---
+const cam = $('cam'), camBall = $('camBall'), camNet = $('camNet');
+const ON_RIM = 303; // 공이 림 위에 얹혔을 때 중심 y
+let ballPos = { x: 500, y: 860, s: 2.6, r: 0, o: 1 };
+const tf = (p) => `translate(${p.x}px, ${p.y}px) scale(${p.s}) rotate(${p.r || 0}deg)`;
 
-  if (final) {
-    sfx.swish();
-    txt.textContent = quick ? 'SWISH!' : '골!';
-    txt.classList.add('in');
-    await anim(rb, [{ top: '0%', scale: '1', opacity: '1' }, { top: '50%', scale: '.35', opacity: '0' }], outMs, 'ease-in');
-    sfx.buzzer();
-    sfx.cheer();
-  } else {
-    sfx.rim();
-    txt.textContent = '튕김!';
-    txt.classList.add('out');
-    $('rimcam').querySelector('.rc-stage').classList.add('shake');
-    await anim(rb, [{ top: '0%', scale: '1', opacity: '1' }, { top: '-70%', scale: '1.4', opacity: '0' }], outMs, 'ease-out');
-    $('rimcam').querySelector('.rc-stage').classList.remove('shake');
+(function buildNet() {
+  let d = '';
+  const N = 9;
+  const top = (i) => { const phi = Math.PI * (i / (N - 1)); return [500 - 110 * Math.cos(phi), 345 + 22 * Math.sin(phi)]; };
+  const bot = (i) => [445 + 110 * (i / (N - 1)), 500];
+  for (let i = 0; i < N; i++) {
+    const [tx, ty] = top(i), [bx, by] = bot(i);
+    const [bx2] = bot(Math.min(N - 1, i + 1)), [bx0] = bot(Math.max(0, i - 1));
+    d += `M${tx} ${ty}L${bx2} ${by}M${tx} ${ty}L${bx0} ${by}`;
   }
+  camNet.innerHTML = `<path d="${d}"/>`; // 고정 좌표로만 만든 문자열이라 innerHTML 안전
+})();
+
+async function moveBall(points, ms, firstEasing = 'linear') {
+  const frames = [{ ...ballPos, easing: firstEasing }, ...points].map((p) => {
+    const f = { transform: tf(p), opacity: p.o ?? 1 };
+    if (p.offset != null) f.offset = p.offset;
+    if (p.easing) f.easing = p.easing;
+    return f;
+  });
+  await anim(camBall, frames, ms, 'linear');
+  const { offset, easing, ...last } = points[points.length - 1];
+  ballPos = { ...ballPos, ...last };
+}
+function camSay(text, cls = '') {
+  const t = $('camText');
+  t.textContent = text;
+  t.className = 'cam-text ' + cls;
+  if (text) t.animate([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' });
+}
+function shakeCam() {
+  const s = cam.querySelector('.cam-svg');
+  s.classList.remove('shake');
+  void s.offsetWidth;
+  s.classList.add('shake');
+}
+function confetti() {
+  if (skipNow) return;
+  const colors = ['#f97316', '#fbbf24', '#ffffff', '#60a5fa', '#fb7185'];
+  for (let i = 0; i < 70; i++) {
+    const d = h('i', { class: 'confetti', style: `background:${colors[i % colors.length]}` });
+    cam.append(d);
+    const a = Math.random() * Math.PI * 2, v = 250 + Math.random() * 500;
+    d.animate([
+      { transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 1 },
+      { transform: `translate(${Math.cos(a) * v}px, ${Math.sin(a) * v * 0.6 + 320}px) rotate(${Math.random() * 900}deg)`, opacity: 0 },
+    ], { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.1,.7,.3,1)' }).onfinish = () => d.remove();
+  }
+}
+
+async function camOpen(k, sid) {
+  $('camSeat').textContent = seatLabel(k);
+  $('camShooter').textContent = 'NOW SHOOTING';
+  $('camResult').textContent = nameOf(sid);
+  camSay('');
+  cam.classList.remove('tense');
+  ballPos = { x: 500 + (Math.random() - 0.5) * 200, y: 880, s: 2.8, r: 0, o: 1 };
+  camBall.style.transform = tf(ballPos);
+  camBall.style.opacity = '1';
+  const r = hoopEl(k).getBoundingClientRect();
+  cam.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
+  cam.hidden = false;
+  sfx.zoom();
+  await anim(cam, [{ transform: 'scale(.1)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 420, 'ease-out');
+}
+async function camClose() {
+  await anim(cam, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.1)', opacity: 0 }], 320, 'ease-in');
   cam.hidden = true;
+  cam.classList.remove('tense');
+  cam.style.transform = '';
+  cam.style.opacity = '';
+}
+
+// 정면에서 날아오는 슛: 가까이(크게) → 포물선 꼭대기 → 림 근처(작게)
+async function approach(to, ms) {
+  sfx.whoosh();
+  await moveBall([
+    { x: (ballPos.x + to.x) / 2, y: 30, s: 1.4, r: 220, offset: 0.55, easing: 'ease-in' },
+    { ...to, r: 420 },
+  ], ms, 'ease-out');
+}
+async function rimBounces(n) {
+  let d = 1;
+  for (let i = 0; i < n; i++) {
+    sfx.rim();
+    shakeCam();
+    const nx = 500 - Math.sign(ballPos.x - 500 || 1) * 62 * d;
+    await moveBall([
+      { x: (ballPos.x + nx) / 2, y: ON_RIM - 150 * d, s: 0.95, r: ballPos.r + 120, offset: 0.5, easing: 'ease-in' },
+      { x: nx, y: ON_RIM, s: 0.95, r: ballPos.r + 240 },
+    ], 520 + 280 * d, 'ease-out');
+    d *= 0.6;
+  }
+  sfx.rim();
+}
+// 림 위를 빙글빙글 — 점점 느려지는 슬로모션 + 심장 박동
+async function rimRoll(ms) {
+  cam.classList.add('tense');
+  camSay('…', 'tense');
+  const beat = setInterval(sfx.heart, 650);
+  sfx.heart();
+  const th0 = ballPos.x >= 500 ? 0 : Math.PI;
+  const total = (1.3 + Math.random() * 1.2) * Math.PI * 2;
+  const pts = [];
+  for (let i = 1; i <= 36; i++) {
+    const t = i / 36, th = th0 + total * (1 - Math.pow(1 - t, 2.4));
+    pts.push({ x: 500 + 80 * Math.cos(th), y: ON_RIM + 14 * Math.sin(th), s: 0.95, r: ballPos.r + th * 120 });
+  }
+  await moveBall(pts, ms);
+  // 멈칫 — 들어가나?
+  await moveBall([{ x: ballPos.x + 5, y: ballPos.y - 3, s: 0.95, r: ballPos.r + 8 }, { x: ballPos.x - 4, y: ballPos.y, s: 0.95, r: ballPos.r }], 700, 'ease-in-out');
+  clearInterval(beat);
+}
+async function dropIn(net = true) {
+  if (net) camNet.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(1.35) skewX(4deg)' }, { transform: 'scaleY(.95)' }, { transform: 'scaleY(1)' }], { duration: 700, easing: 'ease-out' });
+  sfx.swish();
+  await moveBall([
+    { x: 500, y: 400, s: 0.9, r: ballPos.r + 60, offset: 0.45, easing: 'ease-in' },
+    { x: 500, y: 640, s: 0.85, r: ballPos.r + 120, o: 0 },
+  ], 650, 'ease-in');
+}
+async function popOut() {
+  const side = ballPos.x >= 500 ? 1 : -1;
+  sfx.rim();
+  shakeCam();
+  sfx.ooh();
+  cam.classList.remove('tense');
+  camSay(['튕겨 나갔다!', '아깝다!', '림 아웃!', '안 들어가!'][Math.floor(Math.random() * 4)], 'out');
+  await moveBall([
+    { x: ballPos.x + side * 230, y: 110, s: 1.2, r: ballPos.r + 200, offset: 0.45, easing: 'ease-in' },
+    { x: ballPos.x + side * 700, y: 560, s: 1.4, r: ballPos.r + 400, o: 0 },
+  ], 1000, 'ease-out');
+  await sleep(350);
+}
+async function celebrate(k, sid, text) {
+  cam.classList.remove('tense');
+  $('camFlash').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
+  sfx.buzzer();
+  sfx.cheer();
+  confetti();
+  camSay(text, 'in');
+  $('camShooter').textContent = nameOf(sid);
+  $('camResult').textContent = `→ ${seatLabel(k)}`;
+  await sleep(1900);
+}
+
+// 한 골대 방문. style: free | swish | roll | bounce (골인) / rollout | bounceout (튕김)
+async function visitHoop(k, sid, style) {
+  await camOpen(k, sid);
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const goal = ['free', 'swish', 'roll', 'bounce'].includes(style);
+  if (style === 'free' || style === 'swish') {
+    await approach({ x: 500, y: ON_RIM + 8, s: 0.92 }, style === 'free' ? 1700 : 1400);
+    await dropIn();
+  } else {
+    await approach({ x: 500 + side * 72, y: ON_RIM, s: 0.95 }, 1400);
+    if (style === 'roll' || style === 'rollout') {
+      await rimBounces(1);
+      await rimRoll(2200 + Math.random() * 900);
+    } else {
+      await rimBounces(1 + (Math.random() < 0.5 ? 1 : 0));
+    }
+    if (goal) await dropIn();
+    else await popOut();
+  }
+  if (goal) await celebrate(k, sid, style === 'free' ? '자유투 성공!' : style === 'swish' ? 'SWISH!' : '들어갔다!!');
+  await camClose();
 }
 
 function pickBounces() {
   const r = Math.random();
   return r < 0.4 ? 0 : r < 0.85 ? 1 : 2;
 }
-// 한 명당 6초 이내가 되도록 튕김 횟수가 많을수록 각 단계를 짧게
-const TIMING = [{ fly: 900, roll: 1700, out: 450 }, { fly: 650, roll: 1150, out: 350 }, { fly: 480, roll: 780, out: 280 }];
 
 async function shoot(sid, kind) {
   const target = show.assign[sid];
-  const name = show.cls.students.find((s) => s.id === sid).name;
   const open = Object.keys(show.cls.seats).filter((k) => !show.filled[k] && k !== target);
-  const bounces = kind === 'free' ? 0 : Math.min(pickBounces(), open.length);
-  const path = [...SeatAlgo.shuffle(open).slice(0, bounces), target];
-  const T = kind === 'free' ? { fly: 1000, roll: 600, out: 400 } : TIMING[bounces];
+  const decoys = kind === 'free' ? 0 : Math.min(pickBounces(), open.length);
+  const path = [...SeatAlgo.shuffle(open).slice(0, decoys), target];
+  const r = Math.random();
+  const finalStyle = kind === 'free' ? 'free' : decoys === 0 && r < 0.3 ? 'swish' : r < 0.65 ? 'roll' : 'bounce';
 
-  const lt = $('ltName').getBoundingClientRect();
-  let from = { x: lt.left + lt.width / 2, y: lt.top - 10 };
+  sfx.drum();
+  let from = launchPoint();
   for (let i = 0; i < path.length && !skipNow && !skipAll; i++) {
     const k = path[i];
     const hp = hoopEl(k);
     hp.classList.add('target');
     const to = rimPoint(k);
-    await flyBall(from, to, T.fly);
-    if (!skipNow && !skipAll) {
-      ballEl.hidden = true;
-      await rimRoll(k, name, T.roll, T.out, i === path.length - 1, kind === 'free');
-    }
+    await flyBall(from, to, i === 0 ? 1300 : 1100);
+    ballEl.hidden = true;
+    const final = i === path.length - 1;
+    await visitHoop(k, sid, final ? finalStyle : Math.random() < 0.5 ? 'rollout' : 'bounceout');
     hp.classList.remove('target');
     from = to;
   }
   ballEl.hidden = true;
-  $('rimcam').hidden = true;
+  ballEl.classList.remove('dribble');
+  cam.hidden = true;
+  cam.classList.remove('tense');
 }
 
 async function startShow() {
@@ -391,6 +561,7 @@ async function startShow() {
   $('jtTotal').textContent = show.order.length;
   $('ltPlay').hidden = false;
   $('ltDone').hidden = true;
+  setMode('play');
   setShooter(0, show.order[0], '');
 
   sfx.buzzer();
@@ -400,18 +571,24 @@ async function startShow() {
     const sid = show.order[i];
     skipNow = false;
     const kind = sid in cls.benefit ? 'free' : i === show.order.length - 1 ? 'last' : 'normal';
-    setShooter(i, sid, kind === 'free' ? '자유투' : kind === 'last' ? 'LAST SHOT' : '');
+    setShooter(i, sid, kind === 'free' ? '자유투' : kind === 'last' ? 'LAST SHOT' : 'NEXT');
+    if (!skipAll) {
+      if (kind === 'free') await banner('FREE THROW · 좌석선택권', '자유투!', 1300);
+      if (kind === 'last') await banner('LAST SHOT', '마지막 자리!', 1300);
+      parkBall();
+      await waitShoot();
+    }
     if (skipAll) {
+      ballEl.hidden = true;
       placeStudent(sid);
       sfx.pop();
       await sleepRaw(70);
       continue;
     }
-    if (kind === 'free') await banner('FREE THROW · 좌석선택권', '자유투!', 1100);
-    if (kind === 'last') await banner('LAST SHOT', '마지막 자리!', 1100);
+    setShooter(i, sid, kind === 'free' ? '자유투' : kind === 'last' ? 'LAST SHOT' : '');
     await shoot(sid, kind);
     placeStudent(sid);
-    await sleep(500);
+    await sleep(400);
   }
   finishShow();
 }
@@ -419,6 +596,7 @@ async function startShow() {
 function finishShow() {
   show.done = true;
   skipNow = skipAll = false; // 남은 학생 모두를 눌렀어도 마지막 배너는 보이게
+  setMode('none');
   const cls = show.cls;
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -439,6 +617,7 @@ function finishShow() {
 }
 
 $('startBtn').addEventListener('click', startShow);
+$('shootBtn').addEventListener('click', () => shootResolve && shootResolve());
 $('skipBtn').addEventListener('click', () => requestSkip(false));
 $('skipAllBtn').addEventListener('click', () => requestSkip(true));
 $('homeBtn').addEventListener('click', () => { show = null; go('home'); });
@@ -446,7 +625,8 @@ $('printTeacherBtn').addEventListener('click', () => printEntry(show.cls.name, s
 $('printStudentBtn').addEventListener('click', () => printEntry(show.cls.name, show.entry, 'student'));
 document.addEventListener('keydown', (e) => {
   if ($('show').hidden || !show) return;
-  if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); requestSkip(false); }
+  if ((e.key === ' ' || e.key === 'Enter') && shootResolve) { e.preventDefault(); shootResolve(); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); requestSkip(false); }
   // 잘못 시작했을 때: 저장 없이 처음으로 (스펙: 도중 중단은 무효)
   if (e.key === 'Escape' && !show.done) location.reload();
 });
