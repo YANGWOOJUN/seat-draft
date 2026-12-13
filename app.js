@@ -1055,6 +1055,18 @@ const TABS = {
           onclick: () => update((cl) => { const n = cycle[cl.seats[k]]; if (n === undefined) delete cl.seats[k]; else cl.seats[k] = n; }),
         }, g === undefined ? '' : g === 'M' ? '남' : g === 'F' ? '여' : '좌석'));
       }
+    // 빠른 배치: 짝(2명씩 붙이고 사이 통로) / 한 자리씩(모든 자리 사이 통로). 가로 칸은 최대 14
+    const perRow = h('input', { type: 'number', min: 1, max: 10, value: 6, style: 'width:60px', 'aria-label': '한 줄 자리 수' });
+    const makeLayout = (pair) => update((cl) => {
+      const n = Math.max(1, cl.students.length);
+      const per = pair ? Math.min(10, Math.max(2, 2 * Math.round((parseInt(perRow.value, 10) || 6) / 2))) : Math.min(7, Math.max(1, parseInt(perRow.value, 10) || 6));
+      const colsOf = pair ? Array.from({ length: per / 2 }, (_, d) => [3 * d, 3 * d + 1]).flat() : Array.from({ length: per }, (_, i) => 2 * i);
+      cl.cols = colsOf[colsOf.length - 1] + 1;
+      cl.rows = Math.min(12, Math.ceil(n / per));
+      cl.seats = {};
+      for (let r = 0; r < cl.rows; r++) for (const c of colsOf) cl.seats[`${r},${c}`] = '';
+      perRow.value = per;
+    });
     const num = (label, key, max) => h('label', { class: 'row' }, label,
       h('input', { type: 'number', min: 1, max, value: cls[key], style: 'width:70px', onchange: (e) => update((cl) => { cl[key] = Math.max(1, Math.min(max, parseInt(e.target.value, 10) || 1)); }) }));
     return [
@@ -1064,6 +1076,10 @@ const TABS = {
         h('div', { class: 'row' }, num('세로 줄 수', 'rows', 12), num('가로 칸 수', 'cols', 14),
           h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (let r = 0; r < cl.rows; r++) for (let c = 0; c < cl.cols; c++) if (!(`${r},${c}` in cl.seats)) cl.seats[`${r},${c}`] = ''; }) }, '모두 좌석으로'),
           h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (const k in cl.seats) cl.seats[k] = ''; }) }, '남/여 지정 모두 지우기')),
+        h('div', { class: 'row' }, h('label', { class: 'row' }, '한 줄 자리 수', perRow),
+          h('button', { class: 'btn btn-sm', onclick: () => makeLayout(true) }, '짝 배치로 만들기'),
+          h('button', { class: 'btn btn-sm', onclick: () => makeLayout(false) }, '한 자리씩 배치로 만들기')),
+        h('p', { class: 'hint' }, '학생 수에 맞춰 줄 수를 정하고 지금 배치도를 새로 그려요. 남/여 좌석 지정은 지워지니 필요하면 다시 눌러 주세요. 한 자리씩 배치에서는 짝이 없어서 짝 연출도 나오지 않아요.'),
         h('div', { class: 'legend' }, h('span', {}, h('i'), '좌석(상관없음)'), h('span', {}, h('i', { style: 'background:rgba(59,130,246,.5)' }), '남 좌석'), h('span', {}, h('i', { style: 'background:rgba(236,72,153,.5)' }), '여 좌석'), h('span', {}, h('i', { style: 'border-style:dashed;opacity:.5' }), '빈칸/통로')),
         editor),
     ];
