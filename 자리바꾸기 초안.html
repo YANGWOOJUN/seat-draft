@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Seat Draft · 농구 자리바꾸기</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏀</text></svg>">
+  <title>자리 드래프트</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23D9692A'/><path d='M2 16h28M16 2v28M6 6c6 6 6 14 0 20M26 6c-6 6-6 14 0 20' stroke='%23231208' stroke-width='1.6' fill='none'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,74 +15,82 @@
 <!-- 홈: 교실 TV에 그대로 보이는 화면이므로 비밀 정보 금지 -->
 <section id="home" class="screen">
   <div class="home-wrap">
-    <div class="brand">
-      <div class="brand-kicker">● LIVE FROM YOUR CLASSROOM</div>
-      <h1>SEAT <span>DRAFT</span></h1>
-      <p>농구 자리바꾸기</p>
+    <div class="led led-home" aria-label="자리 드래프트">
+      <div class="led-main"><div class="led-text">자리 드래프트</div></div>
     </div>
-    <div class="home-card glass">
+    <div class="home-panel">
       <label class="field">
-        <span>반 선택</span>
+        <span>반</span>
         <select id="classSelect"></select>
       </label>
-      <button id="startBtn" class="btn btn-primary btn-big">🏀 자리 바꾸기 시작</button>
+      <button id="startBtn" class="btn btn-primary btn-big">드래프트 시작</button>
       <p id="homeMsg" class="home-msg" role="status"></p>
-      <div class="home-row">
-        <button id="historyBtn" class="btn btn-ghost">📋 지난 자리표 · 인쇄</button>
-        <button id="settingsBtn" class="btn btn-ghost">⚙ 교사 설정</button>
+      <div class="home-links">
+        <button id="historyBtn" class="btn btn-text">지난 자리표</button>
+        <button id="settingsBtn" class="btn btn-text">교사 설정</button>
       </div>
     </div>
-    <p class="privacy">학생 정보는 이 컴퓨터의 브라우저에만 저장되고, 어디로도 전송되지 않아요.</p>
+    <p class="privacy">학생 정보는 이 컴퓨터의 브라우저에만 저장됩니다.</p>
   </div>
 </section>
 
 <!-- 쇼 -->
 <section id="show" class="screen" hidden>
-  <header class="jumbotron glass">
-    <div class="jt-left"><span class="live">● LIVE</span> <b id="jtClass"></b></div>
-    <div class="jt-center">
-      <div class="jt-title" id="jtTitle">SEAT DRAFT</div>
-      <div class="jt-front">▲ FRONT · 칠판</div>
+  <header class="stage">
+    <div class="stage-class" id="jtClass"></div>
+    <!-- 칠판 자리의 LED 전광판: 이름 룰렛 -->
+    <div class="led" id="led">
+      <div class="led-side">
+        <span class="led-label" id="ledLabel">순위</span>
+        <b class="led-num" id="ledPick">1</b>
+      </div>
+      <div class="led-main" id="ledMain"><div class="led-reel" id="ledReel"></div></div>
+      <div class="led-side">
+        <span class="led-label">남은 자리</span>
+        <b class="led-num" id="ledLeft">0</b>
+      </div>
     </div>
-    <div class="jt-count"><b id="jtNum">0</b><span> / <span id="jtTotal">0</span></span></div>
+    <div class="stage-count"><b id="jtNum">0</b> / <span id="jtTotal">0</span>명</div>
   </header>
-  <div class="coach"><span>COACH</span> 교탁</div>
-  <main id="court" class="court"></main>
-  <footer class="lower-third">
-    <div id="ltPlay" class="lt-play">
-      <div class="lt-num" id="ltNum">#1</div>
-      <div class="lt-name"><span id="ltTag" class="lt-tag"></span><b id="ltName"></b></div>
-      <button id="shootBtn" class="btn btn-shoot" title="스페이스바 / 엔터">🏀 슛!</button>
-      <button id="skipBtn" class="btn btn-ghost" title="→ 키" hidden>⏩ 건너뛰기</button>
-      <button id="skipAllBtn" class="btn btn-ghost">⏭ 남은 학생 모두</button>
-      <button class="btn btn-ghost mute-btn" aria-label="소리 켜기/끄기">🔊</button>
+
+  <main class="floor">
+    <div class="podium">교탁</div>
+    <div id="court" class="court"></div>
+  </main>
+
+  <footer class="controls">
+    <div id="ltPlay" class="controls-row">
+      <p class="controls-hint" id="ctlHint">스페이스바를 눌러도 슛이 나갑니다</p>
+      <button id="shootBtn" class="btn btn-shoot" hidden>슛</button>
+      <button id="skipBtn" class="btn" hidden>건너뛰기</button>
+      <button id="skipAllBtn" class="btn">남은 학생 한 번에</button>
+      <button class="btn mute-btn"></button>
     </div>
-    <div id="ltDone" class="lt-play" hidden>
-      <div class="lt-num">FINAL</div>
-      <div class="lt-name"><b>자리 확정!</b></div>
-      <button id="printTeacherBtn" class="btn btn-primary">🖨 교탁용 인쇄 (교사 시점)</button>
-      <button id="printStudentBtn" class="btn btn-ghost">🖨 학생 시점 인쇄</button>
-      <button id="homeBtn" class="btn btn-ghost">🏠 처음으로</button>
+    <div id="ltDone" class="controls-row" hidden>
+      <p class="controls-hint">자리가 확정되어 저장되었습니다</p>
+      <button id="printTeacherBtn" class="btn btn-primary">교탁용 인쇄</button>
+      <button id="printStudentBtn" class="btn">학생 시점 인쇄</button>
+      <button id="homeBtn" class="btn">처음으로</button>
     </div>
   </footer>
 
   <div id="ball" class="ball" hidden aria-hidden="true">
-    <svg viewBox="0 0 100 100"><defs><radialGradient id="bg" cx="35%" cy="30%"><stop offset="0" stop-color="#fdba74"/><stop offset=".55" stop-color="#ea580c"/><stop offset="1" stop-color="#7c2d12"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(#bg)"/><g fill="none" stroke="#3b1406" stroke-width="3"><path d="M2 50h96M50 2v96"/><path d="M16 16c14 14 14 54 0 68M84 16c-14 14-14 54 0 68"/></g></svg>
+    <svg viewBox="0 0 100 100"><defs><radialGradient id="bg" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#E98A4C"/><stop offset=".7" stop-color="#C85A1E"/><stop offset="1" stop-color="#8A3A12"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(#bg)"/><g fill="none" stroke="#231208" stroke-width="2.6"><path d="M2 50h96M50 2v96"/><path d="M16 16c14 14 14 54 0 68M84 16c-14 14-14 54 0 68"/></g></svg>
   </div>
 
   <!-- 정면 골대 클로즈업: 레이어 순서(림 뒤 → 공 → 그물 → 림 앞)로 공이 림 안으로 떨어지는 깊이감을 낸다 -->
   <div id="cam" class="cam" hidden>
     <div class="cam-name"><span id="camShooter"></span><b id="camResult"></b></div>
     <svg class="cam-svg" viewBox="0 -90 1000 790" aria-hidden="true">
-      <defs><radialGradient id="camBg" cx="35%" cy="30%"><stop offset="0" stop-color="#fdba74"/><stop offset=".55" stop-color="#ea580c"/><stop offset="1" stop-color="#7c2d12"/></radialGradient></defs>
-      <rect x="290" y="40" width="420" height="270" rx="12" class="cam-board"/>
+      <defs><radialGradient id="camBg" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#E98A4C"/><stop offset=".7" stop-color="#C85A1E"/><stop offset="1" stop-color="#8A3A12"/></radialGradient></defs>
+      <rect x="290" y="40" width="420" height="270" rx="6" class="cam-board"/>
       <rect x="435" y="185" width="130" height="105" class="cam-square"/>
-      <text id="camSeat" x="500" y="125" class="cam-seat"></text>
+      <text id="camSeat" x="500" y="128" class="cam-seat"></text>
       <rect x="486" y="306" width="28" height="30" class="cam-bracket"/>
       <path d="M390 345 A110 22 0 0 1 610 345" class="cam-rim back"/>
       <g id="camBall">
         <circle r="44" fill="url(#camBg)"/>
-        <g fill="none" stroke="#3b1406" stroke-width="2.6"><path d="M-44 0h88M0 -44v88"/><path d="M-31 -31c12 12 12 50 0 62M31 -31c-12 12-12 50 0 62"/></g>
+        <g fill="none" stroke="#231208" stroke-width="2.4"><path d="M-44 0h88M0 -44v88"/><path d="M-31 -31c12 12 12 50 0 62M31 -31c-12 12-12 50 0 62"/></g>
       </g>
       <g id="camNet" class="cam-net"></g>
       <path d="M390 345 A110 22 0 0 0 610 345" class="cam-rim"/>
@@ -87,14 +98,15 @@
     <div id="camText" class="cam-text"></div>
     <div id="camFlash" class="cam-flash"></div>
   </div>
-
-  <div id="banner" class="banner" hidden><small id="bannerSub"></small><b id="bannerMain"></b></div>
 </section>
 
 <!-- 교사 설정 -->
 <section id="settings" class="screen" hidden>
   <header class="set-head">
-    <h2>⚙ 교사 설정 <small>학생들에게 이 화면이 보이지 않게 주의하세요</small></h2>
+    <div>
+      <h2>교사 설정</h2>
+      <p class="set-warn">학생들에게 보이지 않는 곳에서 여세요. 비밀 설정이 들어 있습니다.</p>
+    </div>
     <button id="settingsDoneBtn" class="btn btn-primary">완료</button>
   </header>
   <div id="checkPanel" class="check-panel"></div>
@@ -102,27 +114,27 @@
     <button data-tab="class" role="tab">반</button>
     <button data-tab="layout" role="tab">자리 배치도</button>
     <button data-tab="students" role="tab">학생 명단</button>
-    <button data-tab="secret" role="tab">🔒 비밀 설정</button>
-    <button data-tab="benefit" role="tab">🏀 자유투(좌석선택권)</button>
-    <button data-tab="data" role="tab">기록 · 백업</button>
+    <button data-tab="secret" role="tab">비밀 설정</button>
+    <button data-tab="benefit" role="tab">자유투</button>
+    <button data-tab="data" role="tab">기록과 백업</button>
   </nav>
   <div id="setBody" class="set-body"></div>
 </section>
 
-<dialog id="historyDialog" class="glass">
-  <h3>📋 지난 자리표</h3>
+<dialog id="historyDialog">
+  <h3>지난 자리표</h3>
   <div id="historyList"></div>
-  <form method="dialog"><button class="btn btn-ghost">닫기</button></form>
+  <form method="dialog" class="dialog-actions"><button class="btn">닫기</button></form>
 </dialog>
 
-<dialog id="pinDialog" class="glass">
+<dialog id="pinDialog">
   <form id="pinForm">
-    <h3>🔒 교사 PIN</h3>
+    <h3>교사 PIN</h3>
     <input id="pinInput" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN">
     <p id="pinMsg" class="home-msg"></p>
-    <div class="home-row">
-      <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">취소</button>
-      <button class="btn btn-primary">확인</button>
+    <div class="dialog-actions">
+      <button type="button" class="btn" onclick="this.closest('dialog').close()">취소</button>
+      <button class="btn btn-primary">열기</button>
     </div>
   </form>
 </dialog>

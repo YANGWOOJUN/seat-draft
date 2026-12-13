@@ -197,13 +197,14 @@ const sfx = {
   buzzer: () => { tone(160, 0.6, 'square', 0.09); tone(240, 0.6, 'sawtooth', 0.05); },
   cheer: () => noise(1.6, 1100, 0.22, 0.4, true),
   pop: () => tone(880, 0.08, 'sine', 0.12, 1320),
+  beep: () => { tone(1320, 0.12, 'square', 0.06); setTimeout(() => tone(1760, 0.22, 'square', 0.06), 120); },
   drum: () => { for (let i = 0; i < 12; i++) setTimeout(() => noise(0.06, 180, 0.3, 1.2), i * 50); },
   heart: () => { tone(62, 0.16, 'sine', 0.6); setTimeout(() => tone(52, 0.2, 'sine', 0.45), 170); },
   ooh: () => noise(1.3, 450, 0.25, 0.7, true),
   zoom: () => noise(0.3, 2200, 0.12, 0.5),
 };
 function renderMute() {
-  for (const b of document.querySelectorAll('.mute-btn')) b.textContent = state.muted ? '🔇' : '🔊';
+  for (const b of document.querySelectorAll('.mute-btn')) b.textContent = state.muted ? '소리 켜기' : '소리 끄기';
 }
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.mute-btn')) return;
@@ -265,21 +266,53 @@ function rimPoint(k) {
   return { x: r.left + r.width / 2, y: r.top };
 }
 
-async function banner(sub, main, ms) {
-  $('bannerSub').textContent = sub;
-  $('bannerMain').textContent = main;
-  const b = $('banner');
-  b.hidden = false;
-  b.animate([{ opacity: 0, transform: 'scale(1.3)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 250, easing: 'ease-out' });
+// --- LED 전광판 ---
+const reel = $('ledReel');
+function ledSet(text) {
+  reel.getAnimations().forEach((a) => a.cancel());
+  reel.style.transform = '';
+  reel.replaceChildren(h('span', {}, text));
+}
+async function ledFlash(text, ms) {
+  ledSet(text);
+  $('ledMain').classList.remove('blink');
+  void reel.offsetWidth;
+  $('ledMain').classList.add('blink');
   await sleep(ms);
-  b.hidden = true;
+}
+// 슬롯머신처럼 이름이 위아래로 돌다가 finalName에서 멈춘다
+async function ledRoll(pool, finalName, ms) {
+  const names = [];
+  for (let i = 0; i < 22; i++) names.push(pool[Math.floor(Math.random() * pool.length)]);
+  names.push(finalName);
+  reel.replaceChildren(...names.map((n) => h('span', {}, n)));
+  $('ledMain').classList.remove('blink');
+  const lineH = reel.firstChild.offsetHeight;
+  const a = reel.animate(
+    [{ transform: 'translateY(0)' }, { transform: `translateY(${-lineH * (names.length - 1)}px)` }],
+    { duration: ms, easing: 'cubic-bezier(.08,.6,.18,1)', fill: 'forwards' }
+  );
+  // 이름이 한 칸 넘어갈 때마다 딸깍
+  let last = -1;
+  const tick = () => {
+    if (a.playState !== 'running') return;
+    const y = new DOMMatrix(getComputedStyle(reel).transform).m42;
+    const idx = Math.round(-y / lineH);
+    if (idx !== last) { last = idx; sfx.tick(); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  await sleep(ms);
+  ledSet(finalName);
+  sfx.beep();
+  $('ledMain').classList.add('blink');
 }
 
 const nameOf = (sid) => show.cls.students.find((s) => s.id === sid).name;
-function setShooter(i, sid, tag) {
-  $('ltNum').textContent = `#${i + 1}`;
-  $('ltName').textContent = nameOf(sid);
-  $('ltTag').textContent = tag;
+function setShooter(i, label) {
+  $('ledLabel').textContent = label;
+  $('ledPick').textContent = label === '순위' ? i + 1 : '';
+  $('ledLeft').textContent = show.order.length - i;
 }
 // wait: 슛 버튼 대기 / play: 연출 중 / none: 끝
 function setMode(m) {
@@ -303,8 +336,8 @@ function ballAt(p) {
   return `translate(${p.x - s}px, ${p.y - s}px)`;
 }
 function launchPoint() {
-  const lt = $('ltName').getBoundingClientRect();
-  return { x: lt.left + lt.width / 2, y: lt.top - ballEl.offsetWidth };
+  const f = document.querySelector('.floor').getBoundingClientRect();
+  return { x: f.left + f.width / 2, y: f.bottom - ballEl.offsetWidth * 0.9 };
 }
 function parkBall() {
   ballEl.hidden = false;
@@ -375,7 +408,7 @@ function shakeCam() {
 }
 function confetti() {
   if (skipNow) return;
-  const colors = ['#f97316', '#fbbf24', '#ffffff', '#60a5fa', '#fb7185'];
+  const colors = ['#FFB000', '#EEF1F5', '#24518F', '#D9480F'];
   for (let i = 0; i < 70; i++) {
     const d = h('i', { class: 'confetti', style: `background:${colors[i % colors.length]}` });
     cam.append(d);
@@ -389,8 +422,8 @@ function confetti() {
 
 async function camOpen(k, sid) {
   $('camSeat').textContent = seatLabel(k);
-  $('camShooter').textContent = 'NOW SHOOTING';
-  $('camResult').textContent = nameOf(sid);
+  $('camShooter').textContent = nameOf(sid);
+  $('camResult').textContent = '';
   camSay('');
   cam.classList.remove('tense');
   ballPos = { x: 500 + (Math.random() - 0.5) * 200, y: 880, s: 2.8, r: 0, o: 1 };
@@ -479,7 +512,7 @@ async function celebrate(k, sid, text) {
   confetti();
   camSay(text, 'in');
   $('camShooter').textContent = nameOf(sid);
-  $('camResult').textContent = `→ ${seatLabel(k)}`;
+  $('camResult').textContent = seatLabel(k);
   await sleep(1900);
 }
 
@@ -502,7 +535,7 @@ async function visitHoop(k, sid, style) {
     if (goal) await dropIn();
     else await popOut();
   }
-  if (goal) await celebrate(k, sid, style === 'free' ? '자유투 성공!' : style === 'swish' ? 'SWISH!' : '들어갔다!!');
+  if (goal) await celebrate(k, sid, style === 'free' ? '자유투 성공!' : style === 'swish' ? '클린슛!' : '들어갔다!!');
   await camClose();
 }
 
@@ -544,7 +577,7 @@ async function startShow() {
   const res = SeatAlgo.assign(cls);
   if (!res.ok) {
     // 교실 TV에 보이는 화면이라 구체적인 이유(비밀 설정)는 말하지 않는다
-    $('homeMsg').textContent = '아직 시작할 수 없어요. 교사 설정 맨 위의 점검 결과를 확인해 주세요.';
+    $('homeMsg').textContent = '아직 시작할 수 없습니다. 교사 설정 맨 위의 점검 결과를 확인하세요.';
     return;
   }
   ac();
@@ -556,36 +589,41 @@ async function startShow() {
   go('show');
   renderCourt();
   $('jtClass').textContent = cls.name;
-  $('jtTitle').textContent = 'SEAT DRAFT';
   $('jtNum').textContent = '0';
   $('jtTotal').textContent = show.order.length;
   $('ltPlay').hidden = false;
   $('ltDone').hidden = true;
+  $('ctlHint').hidden = false;
   setMode('play');
-  setShooter(0, show.order[0], '');
+  setShooter(0, '순위');
+  $('ledPick').textContent = '';
 
   sfx.buzzer();
-  await banner(cls.name, 'SEAT DRAFT', 1600);
+  await ledFlash(cls.name, 1400);
+  await ledFlash('자리 드래프트', 1400);
 
   for (let i = 0; i < show.order.length; i++) {
     const sid = show.order[i];
     skipNow = false;
     const kind = sid in cls.benefit ? 'free' : i === show.order.length - 1 ? 'last' : 'normal';
-    setShooter(i, sid, kind === 'free' ? '자유투' : kind === 'last' ? 'LAST SHOT' : 'NEXT');
+    setShooter(i, kind === 'free' ? '자유투' : kind === 'last' ? '마지막' : '순위');
     if (!skipAll) {
-      if (kind === 'free') await banner('FREE THROW · 좌석선택권', '자유투!', 1300);
-      if (kind === 'last') await banner('LAST SHOT', '마지막 자리!', 1300);
+      if (kind === 'free') await ledFlash('자유투 사용', 1200);
+      if (kind === 'last') await ledFlash('마지막 자리', 1200);
+      // 룰렛 후보는 아직 자리를 못 받은 학생들
+      const pool = show.order.slice(i).map(nameOf);
+      await ledRoll(pool, nameOf(sid), kind === 'last' ? 1200 : 2600);
       parkBall();
       await waitShoot();
     }
     if (skipAll) {
+      ledSet(nameOf(sid));
       ballEl.hidden = true;
       placeStudent(sid);
       sfx.pop();
       await sleepRaw(70);
       continue;
     }
-    setShooter(i, sid, kind === 'free' ? '자유투' : kind === 'last' ? 'LAST SHOT' : '');
     await shoot(sid, kind);
     placeStudent(sid);
     await sleep(400);
@@ -595,7 +633,7 @@ async function startShow() {
 
 function finishShow() {
   show.done = true;
-  skipNow = skipAll = false; // 남은 학생 모두를 눌렀어도 마지막 배너는 보이게
+  skipNow = skipAll = false; // 남은 학생 한 번에를 눌렀어도 마지막 연출은 보이게
   setMode('none');
   const cls = show.cls;
   const d = new Date();
@@ -609,11 +647,13 @@ function finishShow() {
   };
   cls.history.push(show.entry);
   commit();
-  $('jtTitle').textContent = 'FINAL';
+  $('ledLabel').textContent = '';
+  $('ledPick').textContent = '';
+  $('ledLeft').textContent = '0';
   $('ltPlay').hidden = true;
   $('ltDone').hidden = false;
   sfx.cheer();
-  banner('SEAT DRAFT', 'COMPLETE', 1500);
+  ledFlash('드래프트 종료', 0);
 }
 
 $('startBtn').addEventListener('click', startShow);
@@ -651,9 +691,9 @@ function printEntry(className, entry, view) {
         ? h('div', { class: 'p-seat' + (bySeat[k] ? '' : ' empty') }, bySeat[k] || '빈자리')
         : h('div'));
     }
-  const front = h('div', { class: 'p-front' }, teacher ? '▼ 칠판 · 교탁 (여기 서서 보는 방향)' : '▲ 칠판 · 교탁');
+  const front = h('div', { class: 'p-front' }, teacher ? '칠판과 교탁 (교사가 서서 보는 방향)' : '칠판과 교탁');
   $('printArea').replaceChildren(
-    h('div', { class: 'p-title' }, h('h1', {}, `${className} 자리표`), h('span', {}, `${entry.date} · ${teacher ? '교사 시점' : '학생 시점'}`)),
+    h('div', { class: 'p-title' }, h('h1', {}, `${className} 자리표`), h('span', {}, `${entry.date}  ${teacher ? '교사 시점' : '학생 시점'}`)),
     teacher ? '' : front, grid, teacher ? front : ''
   );
   window.print();
@@ -668,8 +708,8 @@ $('historyBtn').addEventListener('click', () => {
       ? [...cls.history].reverse().map((e) => h('div', { class: 'hist-item' },
           h('span', {}, e.date),
           h('div', { class: 'row' },
-            h('button', { class: 'btn btn-sm btn-primary', onclick: () => printEntry(cls.name, e, 'teacher') }, '🖨 교사 시점'),
-            h('button', { class: 'btn btn-sm btn-ghost', onclick: () => printEntry(cls.name, e, 'student') }, '🖨 학생 시점'))))
+            h('button', { class: 'btn btn-sm btn-primary', onclick: () => printEntry(cls.name, e, 'teacher') }, '교탁용 인쇄'),
+            h('button', { class: 'btn btn-sm btn-ghost', onclick: () => printEntry(cls.name, e, 'student') }, '학생 시점 인쇄'))))
       : [h('p', { class: 'hint' }, '아직 저장된 자리표가 없어요.')])
   );
   $('historyDialog').showModal();
@@ -712,7 +752,7 @@ function renderCheck() {
   p.className = 'check-panel ' + (res.ok ? 'ok' : 'bad');
   const seatsN = Object.keys(cls.seats).length;
   p.replaceChildren(
-    h('b', {}, res.ok ? `✅ 시작할 수 있어요 · 학생 ${cls.students.length}명 / 좌석 ${seatsN}개` : '⚠ 아직 시작할 수 없어요'),
+    h('b', {}, res.ok ? `시작할 수 있습니다. 학생 ${cls.students.length}명, 좌석 ${seatsN}개` : '아직 시작할 수 없습니다'),
     (res.errors.length || res.warnings.length) ? h('ul', {}, [...res.errors, ...res.warnings].map((m) => h('li', {}, m))) : ''
   );
 }
@@ -734,7 +774,7 @@ const TABS = {
         h('h3', {}, '반 이름'),
         h('div', { class: 'row' },
           h('input', { type: 'text', value: cls.name, maxlength: 30, 'aria-label': '반 이름', onchange: (e) => update((c) => { c.name = e.target.value; }) }),
-          h('button', { class: 'btn', onclick: () => { const c = defaultClass('새 반', false); state.classes.push(c); state.currentId = c.id; save(); renderSettings(); toast('새 반을 만들었어요. 배치도와 명단을 채워 주세요.'); } }, '+ 새 반 만들기'),
+          h('button', { class: 'btn', onclick: () => { const c = defaultClass('새 반', false); state.classes.push(c); state.currentId = c.id; save(); renderSettings(); toast('새 반을 만들었어요. 배치도와 명단을 채워 주세요.'); } }, '새 반 만들기'),
           h('button', { class: 'btn btn-danger', onclick: () => {
             if (state.classes.length === 1) return toast('반이 하나뿐이라 지울 수 없어요.');
             if (!confirm(`'${cls.name}'의 명단, 설정, 기록을 모두 지울까요?`)) return;
@@ -744,7 +784,7 @@ const TABS = {
           } }, '이 반 삭제')),
         h('p', { class: 'hint' }, '다른 반 편집은 홈 화면에서 반을 바꾼 뒤 다시 들어오세요.')),
       h('div', { class: 'card' },
-        h('h3', {}, '🔒 설정 잠금 PIN'),
+        h('h3', {}, '설정 잠금 PIN'),
         h('p', { class: 'hint' }, '교실 TV에 연결된 채로 실수로 설정 화면이 열리는 것을 막아요. 4~8자리 숫자, 비우면 잠금 해제. (화면 잠금일 뿐 보안 장치는 아니에요. 브라우저 개발자 도구로는 볼 수 있어요.)'),
         h('div', { class: 'row' },
           h('input', { type: 'password', inputmode: 'numeric', maxlength: 8, id: 'pinSet', placeholder: state.pin ? '설정됨 · 새 PIN 입력' : 'PIN 없음', 'aria-label': '새 PIN' }),
@@ -759,7 +799,7 @@ const TABS = {
   layout(cls) {
     const cycle = { undefined: '', '': 'M', M: 'F', F: undefined };
     const editor = h('div', { class: 'editor', style: `grid-template-columns: repeat(${cls.cols}, 62px)` },
-      h('div', { class: 'front', style: `grid-column: 1 / -1` }, '▲ 칠판 · 교탁 (FRONT)'));
+      h('div', { class: 'front', style: `grid-column: 1 / -1` }, '칠판 (교실 앞)'));
     for (let r = 0; r < cls.rows; r++)
       for (let c = 0; c < cls.cols; c++) {
         const k = `${r},${c}`;
@@ -775,7 +815,7 @@ const TABS = {
     return [
       h('div', { class: 'card' },
         h('h3', {}, '자리 배치도'),
-        h('p', { class: 'hint' }, '칸을 누를 때마다 빈칸 → 좌석 → 남 좌석 → 여 좌석 → 빈칸 순서로 바뀌어요. 빈칸은 통로가 돼요. 남/여 표시는 🔒 비밀이라 쇼 화면에는 절대 나오지 않아요.'),
+        h('p', { class: 'hint' }, '칸을 누를 때마다 빈칸 → 좌석 → 남 좌석 → 여 좌석 → 빈칸 순서로 바뀌어요. 빈칸은 통로가 돼요. 남/여 표시는 비밀 설정이라 쇼 화면에는 절대 나오지 않아요.'),
         h('div', { class: 'row' }, num('세로 줄 수', 'rows', 12), num('가로 칸 수', 'cols', 14),
           h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (let r = 0; r < cl.rows; r++) for (let c = 0; c < cl.cols; c++) if (!(`${r},${c}` in cl.seats)) cl.seats[`${r},${c}`] = ''; }) }, '모두 좌석으로'),
           h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (const k in cl.seats) cl.seats[k] = ''; }) }, '남/여 지정 모두 지우기')),
@@ -806,7 +846,7 @@ const TABS = {
         h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, `학생 ${cls.students.length}명`),
           cls.students.length ? h('button', { class: 'btn btn-sm btn-danger', onclick: () => { if (confirm('명단을 모두 지울까요? 고정석·자유투·떨어뜨리기 설정도 함께 지워져요.')) update((cl) => { cl.students = []; }); } }, '전체 삭제') : ''),
         h('table', { class: 'list' },
-          h('tr', {}, h('th', {}, '#'), h('th', {}, '이름'), h('th', {}, '성별 🔒'), h('th', {}, '')),
+          h('tr', {}, h('th', {}, '#'), h('th', {}, '이름'), h('th', {}, '성별 (비공개)'), h('th', {}, '')),
           cls.students.map((s, i) => h('tr', {},
             h('td', {}, i + 1),
             h('td', {}, h('input', { type: 'text', value: s.name, maxlength: 20, 'aria-label': '이름', onchange: (e) => update(() => { if (e.target.value.trim()) s.name = e.target.value; }) })),
@@ -825,7 +865,7 @@ const TABS = {
     const a = h('select', { 'aria-label': '학생 A' }, studentOptions(cls));
     const b = h('select', { 'aria-label': '학생 B' }, studentOptions(cls));
     return [
-      h('p', { class: 'hint', style: 'color:#fdba74' }, '🔒 여기 설정은 쇼 화면과 인쇄물에 절대 나오지 않아요. 고정석 학생도 다른 학생처럼 슛을 쏘고, 공은 결국 지정한 자리로 들어가요.'),
+      h('p', { class: 'set-warn' }, '여기 설정은 쇼 화면과 인쇄물에 절대 나오지 않아요. 고정석 학생도 다른 학생처럼 슛을 쏘고, 공은 결국 지정한 자리로 들어가요.'),
       h('div', { class: 'card' },
         h('h3', {}, '떨어뜨리기'),
         h('p', { class: 'hint' }, '두 학생이 앞뒤·옆·대각선으로 붙지 않게 해요.'),
@@ -836,7 +876,7 @@ const TABS = {
           } }, '추가')),
         cls.separations.length
           ? h('div', { class: 'row' }, cls.separations.map(([x, y], i) => h('span', { class: 'btn btn-sm' }, `${nameOf(x)} ↔ ${nameOf(y)} `,
-              h('button', { class: 'btn btn-sm btn-danger', 'aria-label': '삭제', onclick: () => update((cl) => cl.separations.splice(i, 1)) }, '✕'))))
+              h('button', { class: 'btn btn-sm btn-danger', 'aria-label': '삭제', onclick: () => update((cl) => cl.separations.splice(i, 1)) }, '삭제'))))
           : h('p', { class: 'hint' }, '아직 없어요.')),
       h('div', { class: 'card' },
         h('label', { class: 'row' },
@@ -860,7 +900,7 @@ const TABS = {
     const list = Object.entries(cls.benefit);
     return [
       h('div', { class: 'card' },
-        h('h3', {}, '🏀 자유투 = 좌석선택권'),
+        h('h3', {}, '자유투 (좌석선택권)'),
         h('p', { class: 'hint' }, '좌석선택권을 받은 학생에게 원하는 자리를 미리 받아 여기에 입력하세요. 쇼 맨 처음에 "자유투!" 연출과 함께 그 자리로 바로 들어가요. 미리 받아두면 비밀 조건과 부딪히는 자리를 TV 앞이 아니라 조용히 조율할 수 있어요.'),
         h('div', { class: 'row' }, st, '→', se,
           h('button', { class: 'btn btn-primary', onclick: () => {
@@ -883,15 +923,15 @@ const TABS = {
         cls.history.length
           ? [...cls.history].map((e, i) => ({ e, i })).reverse().map(({ e, i }) => h('div', { class: 'hist-item' }, h('span', {}, e.date),
               h('div', { class: 'row' },
-                h('button', { class: 'btn btn-sm', onclick: () => printEntry(cls.name, e, 'teacher') }, '🖨 인쇄'),
+                h('button', { class: 'btn btn-sm', onclick: () => printEntry(cls.name, e, 'teacher') }, '인쇄'),
                 h('button', { class: 'btn btn-sm btn-danger', onclick: () => { if (confirm(`${e.date} 기록을 지울까요?`)) update((cl) => cl.history.splice(i, 1)); } }, '삭제'))))
           : h('p', { class: 'hint' }, '아직 기록이 없어요.')),
       h('div', { class: 'card' },
         h('h3', {}, '반 설정 파일 (다른 컴퓨터로 옮기기)'),
         h('p', { class: 'hint' }, '교무실 PC에서 설정했다면 파일로 내보내 USB 등으로 교실 PC에 가져오세요. 파일에는 비밀 설정도 들어 있으니 보관에 주의하세요.'),
         h('div', { class: 'row' },
-          h('button', { class: 'btn', onclick: () => exportClass(cls) }, '⬇ 이 반 내보내기'),
-          h('button', { class: 'btn', onclick: () => file.click() }, '⬆ 반 가져오기'), file)),
+          h('button', { class: 'btn', onclick: () => exportClass(cls) }, '이 반 내보내기'),
+          h('button', { class: 'btn', onclick: () => file.click() }, '반 가져오기'), file)),
     ];
   },
 };
