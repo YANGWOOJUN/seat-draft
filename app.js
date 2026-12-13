@@ -482,6 +482,7 @@ function confetti() {
 
 async function camOpen(k, sid) {
   $('camSeat').textContent = seatLabel(k);
+  Arena.startCam($('camCanvas'));
   $('camShooter').textContent = nameOf(sid);
   $('camResult').textContent = '';
   camSay('');
@@ -567,6 +568,7 @@ async function celebrate(k, sid, text) {
   $('camFlash').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
   sfx.buzzer();
   sfx.cheer();
+  Arena.cheer();
   confetti();
   camSay(seatLabel(k), 'in');
   $('camShooter').textContent = nameOf(sid);

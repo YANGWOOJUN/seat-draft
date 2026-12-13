@@ -207,12 +207,17 @@ select option { background: var(--arena); }
 .cam {
   position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden;
   background:
-    linear-gradient(180deg, var(--arena) 0 74%, rgba(10, 20, 36, .45) 74%, transparent 90%),
-    var(--wood) 0 100% / calc(96 * var(--px) * 2) calc(40 * var(--px) * 2);
-  image-rendering: pixelated;
+    var(--arena);
 }
-.cam-svg { width: min(100vw, 135vh); max-height: 94vh; transition: transform 1s ease; overflow: visible; }
-.cam.tense .cam-svg { transform: scale(1.14); }
+/* SVG 좌표와 배경 도트가 함께 움직이도록 한 무대에 묶는다 */
+.cam-stage { position: relative; width: min(100vw, calc(94vh * 1000 / 790)); aspect-ratio: 1000 / 790; transition: transform 1s ease; }
+.cam.tense .cam-stage { transform: scale(1.14); }
+.cam-svg { position: relative; width: 100%; height: 100%; display: block; overflow: visible; }
+/* 캔버스 1칸 = SVG 7.5단위. 가로 2400단위(240%), 위쪽은 y=-250부터 */
+.cam-bg { position: absolute; left: -70%; top: -20.25%; width: 240%; height: 170.89%; image-rendering: pixelated; }
+.cam-pole { fill: #3A4456; }
+.cam-pad { fill: #2A3448; }
+.cam-pad-top { fill: #46546F; }
 .cam::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 0 #000; transition: box-shadow .8s; }
 .cam.tense::after { box-shadow: inset 0 0 22vmin 10vmin rgba(0, 0, 0, .9); }
 .cam-board { fill: #1A2740; stroke: var(--chalk); stroke-width: 14; }
@@ -225,6 +230,7 @@ select option { background: var(--arena); }
 .cam-net { transform-box: view-box; transform-origin: 500px 345px; }
 .cam-name { position: absolute; top: 3.5vh; left: 0; right: 0; text-align: center; z-index: 2; font-family: var(--display); font-size: clamp(26px, 5.4vmin, 68px); line-height: 1.15; }
 .cam-name span { display: block; }
+.cam-name, .cam-text { text-shadow: 0 .06em 0 #05090F, .06em 0 0 #05090F, -.06em 0 0 #05090F, 0 -.06em 0 #05090F; }
 .cam-name b { display: block; font-weight: 400; color: var(--led); font-size: .7em; }
 .cam-text { position: absolute; bottom: 6vh; left: 0; right: 0; text-align: center; z-index: 2; font-family: var(--display); font-size: clamp(44px, 11vmin, 150px); }
 .cam-text.in { color: var(--led); }

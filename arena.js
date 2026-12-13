@@ -19,7 +19,7 @@
   const SKIN = ['#C99A78', '#B07F5E', '#DDB08C', '#E3BC9A'].map(rgb);
   const RIBBON_Y = 99, FLOOR_FROM = 105;
 
-  let base, hoopPx, people, ctx, img, raf, last = 0, flashes = [];
+  let cheerUntil = 0;
 
   function put(buf, X, Y, c, k = 1) {
     X = Math.round(X); Y = Math.round(Y);
@@ -28,8 +28,8 @@
     buf[i] = c[0] * k; buf[i + 1] = c[1] * k; buf[i + 2] = c[2] * k; buf[i + 3] = 255;
   }
   // 코트 위 곡선을 촘촘히 찍어 1픽셀 선으로 그린다
-  function trace(buf, fn, from, to, c, step = 0.03) {
-    for (let t = from; t <= to; t += step) { const [x, y] = fn(t); const [X, Y] = proj(x, y); put(buf, X, Y, c, light(X)); }
+  function trace(buf, fn, from, to, c, step = 0.03, pj = proj) {
+    for (let t = from; t <= to; t += step) { const [x, y] = fn(t); const [X, Y] = pj(x, y); put(buf, X, Y, c, light(X)); }
   }
   // 코트 가운데가 조명을 받아 밝고 양 끝으로 갈수록 어둡다
   const light = (X) => 1.06 - 0.4 * ((X - 160) / 170) ** 2;
@@ -104,24 +104,25 @@
     return px;
   }
 
-  function buildPeople() {
-    const list = [];
-    for (let r = 0; 24 + r * 5 + 4 <= RIBBON_Y; r++) {
+  function buildPeople(top = 22, bottom = RIBBON_Y) {
+    const list = [], rows = Math.floor((bottom - top - 4) / 5);
+    for (let r = 0; top + r * 5 + 4 <= bottom; r++) {
       for (let x = (r % 2) * 2; x < W; x += 4) {
         if (x % 64 < 3 || hash(r, x) < 0.08) continue;
         const pick = (arr, s) => arr[Math.floor(hash(r * 7 + s, x) * arr.length)];
-        list.push({ x, y: 22 + r * 5, shirt: pick(SHIRTS, 1), hair: pick(HAIR, 2), skin: pick(SKIN, 3), dim: 0.35 + (0.6 * r) / 15, phase: hash(x, r) * 40 });
+        list.push({ x, y: top + r * 5, shirt: pick(SHIRTS, 1), hair: pick(HAIR, 2), skin: pick(SKIN, 3), dim: 0.35 + (0.6 * r) / rows, phase: hash(x, r) * 40 });
       }
     }
     return list;
   }
 
-  function frame(t) {
-    const buf = img.data;
-    buf.set(base);
-    for (const p of people) {
-      // 몇 명씩 번갈아 들썩인다
-      const up = Math.sin(t / 260 + p.phase) > 0.93 ? 1 : 0, y = p.y - up;
+  // 관중·리본 보드·플래시는 첫 화면과 클로즈업이 같이 쓴다
+  function frame(sc, t) {
+    const buf = sc.img.data, cheer = t < cheerUntil;
+    buf.set(sc.base);
+    for (const p of sc.people) {
+      // 평소엔 몇 명씩 들썩이고, 골이 들어가면 다 같이 뛴다
+      const up = cheer ? (Math.floor(t / 110 + p.phase) % 2) * 2 : Math.sin(t / 260 + p.phase) > 0.93 ? 1 : 0, y = p.y - up;
       put(buf, p.x, y, p.hair, p.dim); put(buf, p.x + 1, y, p.hair, p.dim);
       put(buf, p.x, y + 1, p.skin, p.dim); put(buf, p.x + 1, y + 1, p.skin, p.dim);
       for (let dx = -0.4; dx <= 2; dx++) { put(buf, p.x + dx, y + 2, p.shirt, p.dim); put(buf, p.x + dx, y + 3, p.shirt, p.dim); }
@@ -130,24 +131,66 @@
     const off = Math.floor(t / 70);
     for (let X = 0; X < W; X += 2) for (let row = 0; row < 3; row++) {
       const d = (X + off * 2) % 24, on = d >= row * 2 && d < row * 2 + 6 && (X + off * 2) % 96 < 60;
-      put(buf, X, RIBBON_Y + 1 + row * 2, on ? C.ledOn : C.ledOff);
+      put(buf, X, sc.ribbonY + 1 + row * 2, on ? C.ledOn : C.ledOff);
     }
-    const hp = hoopPx;
-    for (let i = 0; i < hp.length; i += 4) if (hp[i + 3]) { buf[i] = hp[i]; buf[i + 1] = hp[i + 1]; buf[i + 2] = hp[i + 2]; }
+    const hp = sc.overlay;
+    if (hp) for (let i = 0; i < hp.length; i += 4) if (hp[i + 3]) { buf[i] = hp[i]; buf[i + 1] = hp[i + 1]; buf[i + 2] = hp[i + 2]; }
     // 관중석 카메라 플래시
-    if (Math.random() < 0.06) { const p = people[Math.floor(Math.random() * people.length)]; flashes.push({ x: p.x, y: p.y, life: 2 }); }
-    flashes = flashes.filter((f) => {
+    if (Math.random() < (cheer ? 0.6 : 0.06)) { const p = sc.people[Math.floor(Math.random() * sc.people.length)]; sc.flashes.push({ x: p.x, y: p.y, life: 2 }); }
+    sc.flashes = sc.flashes.filter((f) => {
       const k = f.life / 2;
       put(buf, f.x, f.y, C.frame); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) put(buf, f.x + dx, f.y + dy, C.frame, 0.6 * k);
       return --f.life > 0;
     });
-    ctx.putImageData(img, 0, 0);
+    sc.ctx.putImageData(sc.img, 0, 0);
   }
 
-  function loop(t) {
-    if (ctx.canvas.closest('[hidden]')) { raf = null; return; }
-    if (t - last > 110) { last = t; frame(t); }
-    raf = requestAnimationFrame(loop);
+  function run(sc, canvas, build) {
+    if (!sc.ctx) {
+      sc.ctx = canvas.getContext('2d');
+      sc.img = sc.ctx.createImageData(W, H);
+      sc.flashes = [];
+      build(sc);
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { frame(sc, 0); return; }
+    if (sc.raf) return;
+    let last = 0;
+    const loop = (t) => {
+      if (sc.ctx.canvas.closest('[hidden]')) { sc.raf = null; return; }
+      if (t - last > 110) { last = t; frame(sc, t); }
+      sc.raf = requestAnimationFrame(loop);
+    };
+    sc.raf = requestAnimationFrame(loop);
+  }
+
+  // 클로즈업 배경: 코트 안에서 골대 쪽(베이스라인)을 바라본 장면.
+  // 바닥 판자는 화면 안쪽으로 모이고, 가운데에 페인트존. 지평선 아래 100행이 골대 SVG의 y=500과 맞물린다
+  const CF = 300, CH = 12, CV = 60, CHZ = 50, CAM_FLOOR = 100, CAM_RIBBON = 92;
+  const cproj = (u, v) => [160 + (CF * u) / (CV - v), CHZ + (CF * CH) / (CV - v)];
+  function buildCamBase() {
+    const buf = new Uint8ClampedArray(W * H * 4);
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+      let c, k = 1;
+      if (Y >= CAM_FLOOR) {
+        const z = (CF * CH) / (Y + 0.5 - CHZ), v = CV - z, u = ((X + 0.5 - 160) * z) / CF;
+        if (v < 0) c = C.apron;
+        else if (Math.abs(u) < 8 && v < 19) c = C.paint;
+        else {
+          const plank = Math.floor(u / 0.8), seg = Math.floor((v + hash(plank, 2) * 9) / 9);
+          c = C.wood.map((x) => x + (hash(plank, seg) - 0.5) * 26);
+        }
+        k = light(X);
+      } else if (Y >= CAM_RIBBON) c = C.ribbon;
+      else if (Y < 6) c = C.ceiling;
+      else c = X % 64 < 2 ? C.stair : Math.floor((Y - 6) / 5) % 2 ? C.standA : C.standB;
+      put(buf, X, Y, c, k);
+    }
+    const L = C.line;
+    const seg = (u1, v1, u2, v2) => trace(buf, (t) => [u1 + (u2 - u1) * t, v1 + (v2 - v1) * t], 0, 1, L, 0.0004, cproj);
+    seg(-60, 0, 60, 0); seg(-8, 0, -8, 19); seg(8, 0, 8, 19); seg(-8, 19, 8, 19);
+    trace(buf, (t) => [4 * Math.cos(t), 4 + 4 * Math.sin(t)], 0, Math.PI, L, 0.005, cproj);
+    trace(buf, (t) => [6 * Math.cos(t), 19 + 6 * Math.sin(t)], 0, Math.PI * 2, L, 0.005, cproj);
+    return buf;
   }
 
   // 쇼 화면에 쓰는 작은 도트 그림(마루 타일, 그물)을 만들어 CSS 변수로 넘긴다
@@ -206,15 +249,10 @@
     }, 70);
   })();
 
+  const homeScene = { ribbonY: RIBBON_Y }, camScene = { ribbonY: CAM_RIBBON };
   window.Arena = {
-    start(canvas) {
-      if (!ctx) {
-        ctx = canvas.getContext('2d');
-        img = ctx.createImageData(W, H);
-        base = buildBase(); hoopPx = buildHoops(); people = buildPeople();
-      }
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { frame(0); return; }
-      if (!raf) raf = requestAnimationFrame(loop);
-    },
+    start(canvas) { run(homeScene, canvas, (sc) => { sc.base = buildBase(); sc.overlay = buildHoops(); sc.people = buildPeople(); }); },
+    startCam(canvas) { run(camScene, canvas, (sc) => { sc.base = buildCamBase(); sc.people = buildPeople(8, CAM_RIBBON); }); },
+    cheer(ms = 1800) { cheerUntil = performance.now() + ms; },
   };
 })();

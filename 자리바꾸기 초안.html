@@ -90,9 +90,15 @@
   <!-- 정면 골대 클로즈업: 레이어 순서(림 뒤 → 공 → 그물 → 림 앞)로 공이 림 안으로 떨어지는 깊이감을 낸다 -->
   <div id="cam" class="cam" hidden>
     <div class="cam-name"><span id="camShooter"></span><b id="camResult"></b></div>
+    <div class="cam-stage">
+    <!-- 관중석·리본 보드·바닥 도트 배경. 100행이 아래 SVG의 y=500(바닥선)과 맞물리게 배치 -->
+    <canvas id="camCanvas" class="cam-bg" width="320" height="180" aria-hidden="true"></canvas>
     <svg class="cam-svg" viewBox="0 -90 1000 790" aria-hidden="true">
       <defs><filter id="pxCam" filterUnits="userSpaceOnUse" x="0" y="-90" width="1000" height="790" color-interpolation-filters="sRGB"><feFlood x="3" y="-87" width="1" height="1"/><feComposite x="0" y="-90" width="6" height="6"/><feTile result="grid"/><feComposite in="SourceGraphic" in2="grid" operator="in"/><feMorphology operator="dilate" radius="3"/></filter></defs>
       <g filter="url(#pxCam)">
+      <rect x="484" y="300" width="32" height="200" class="cam-pole"/>
+      <rect x="420" y="478" width="160" height="52" class="cam-pad"/>
+      <rect x="420" y="478" width="160" height="8" class="cam-pad-top"/>
       <rect x="290" y="40" width="420" height="270" class="cam-board"/>
       <rect x="435" y="185" width="130" height="105" class="cam-square"/>
       <rect x="486" y="306" width="28" height="30" class="cam-bracket"/>
@@ -105,6 +111,7 @@
       </g>
       <text id="camSeat" x="500" y="128" class="cam-seat"></text>
     </svg>
+    </div>
     <div id="camText" class="cam-text"></div>
     <div id="camFlash" class="cam-flash"></div>
   </div>
