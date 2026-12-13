@@ -156,8 +156,8 @@ select option { background: var(--arena); }
   width: 100%; flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 2px 4px; overflow: hidden;
   /* 유리 백보드: 푸른 회색 판 + 사선 반사광 두 줄 (도트 게임식) */
   background:
-    linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, .38) 18% 24%, transparent 24% 29%, rgba(255, 255, 255, .38) 29% 31%, transparent 31%),
-    #7E90A8;
+    linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, .3) 18% 24%, transparent 24% 29%, rgba(255, 255, 255, .3) 29% 31%, transparent 31%),
+    rgba(200, 225, 245, .22);
   border: var(--px) solid var(--chalk); border-radius: 0;
   box-shadow: inset 0 calc(var(--px) * -1) 0 rgba(10, 20, 36, .35);
   clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
