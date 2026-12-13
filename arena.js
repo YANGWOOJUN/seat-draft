@@ -289,7 +289,7 @@
 
   // ---- 쇼 화면 바닥: 위에서 내려다본 농구 코트 + 골대들을 한 장의 도트 그림으로 ----
   // 화면 1칸 = --px. 캔버스를 바닥 크기/칸 크기로 만들고 CSS로 정수배 확대한다
-  const FLOOR = { board: rgb('#D9E3EE'), navy: rgb('#13213A'), out: rgb('#05090F'), led: rgb('#FFB000') };
+  const FLOOR = { board: rgb('#9FB6CC'), glare: rgb('#BDD0E1'), navy: rgb('#13213A'), out: rgb('#05090F'), led: rgb('#FFB000') };
   function paintFloor(canvas, items, blink) {
     const w = canvas.width, h = canvas.height, g = canvas.getContext('2d'), im = g.createImageData(w, h), b = im.data;
     const p = (X, Y, c, k = 1) => { X = Math.round(X); Y = Math.round(Y); if (X < 0 || X >= w || Y < 0 || Y >= h) return; const i = (Y * w + X) * 4; b[i] = c[0] * k; b[i + 1] = c[1] * k; b[i + 2] = c[2] * k; b[i + 3] = 255; };
@@ -325,7 +325,9 @@
         if (edge) p(X, Y, frame);
         else if (it.filled) p(X, Y, FLOOR.navy);
         else {
-          p(X, Y, FLOOR.board); // 유리처럼 바닥이 비치면 어수선해서 불투명 판
+          // 바닥이 비치지 않는 푸른 유리 + 사선 반사광 두 줄
+          const d = X - x - (y + bh - Y) * 1.2;
+          p(X, Y, (d > bw * 0.1 && d < bw * 0.1 + 3) || (d > bw * 0.2 && d < bw * 0.2 + 1) ? FLOOR.glare : FLOOR.board);
         }
       }
       if (!it.filled) {

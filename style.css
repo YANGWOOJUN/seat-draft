@@ -154,7 +154,8 @@ select option { background: var(--arena); }
 .court { position: relative; height: 100%; display: grid; gap: 1.4vmin; }
 
 /* 정면 골대 */
-.hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; }
+/* 백보드 사이 가로·세로 간격을 같게: 세로엔 림+그물(약 6.5칸)이 있으니 가로 여백을 그 절반만큼 더 준다 */
+.hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 1.2vmin calc(1.2vmin + var(--px) * 3.25); }
 /* 골대 그림은 floorCanvas(도트)가 그린다. 여기선 자리·크기·이름만 */
 .hoop .board { width: 100%; flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 2px 4px; overflow: hidden; }
 .hoop .hname {

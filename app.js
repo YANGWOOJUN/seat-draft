@@ -334,9 +334,10 @@ function repaintFloor() {
   cv.style.width = cv.width * P + 'px'; cv.style.height = cv.height * P + 'px';
   // 튀어 오르는(pop) 중에도 흔들리지 않게 변형 없는 골대 칸 위치와 백보드 높이로 잰다
   const items = [...document.querySelectorAll('.hoop')].map((hp) => {
-    const r = hp.getBoundingClientRect(), bd = hp.querySelector('.board');
+    const bd = hp.querySelector('.board'), r = hp.getBoundingClientRect(), cs = getComputedStyle(hp);
+    const left = r.left + parseFloat(cs.paddingLeft), top = r.top + parseFloat(cs.paddingTop);
     return {
-      board: { x: Math.round((r.left - fr.left) / P), y: Math.round((r.top - fr.top) / P), w: Math.round(r.width / P), h: Math.round(bd.offsetHeight / P) },
+      board: { x: Math.round((left - fr.left) / P), y: Math.round((top - fr.top) / P), w: Math.round(bd.offsetWidth / P), h: Math.round(bd.offsetHeight / P) },
       filled: hp.classList.contains('filled'), target: hp.classList.contains('target'), pair: hp.classList.contains('pair'),
     };
   });
