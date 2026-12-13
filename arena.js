@@ -150,6 +150,30 @@
     raf = requestAnimationFrame(loop);
   }
 
+  // 쇼 화면에 쓰는 작은 도트 그림(마루 타일, 그물)을 만들어 CSS 변수로 넘긴다
+  function sprite(w, h, draw) {
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'), im = g.createImageData(w, h);
+    draw(im.data, (buf, X, Y, c, k = 1) => { if (X < 0 || X >= w || Y < 0 || Y >= h) return; const i = (Y * w + X) * 4; buf[i] = c[0] * k; buf[i + 1] = c[1] * k; buf[i + 2] = c[2] * k; buf[i + 3] = 255; });
+    g.putImageData(im, 0, 0);
+    return `url(${cv.toDataURL()})`;
+  }
+  function makeSprites() {
+    const root = document.documentElement.style;
+    root.setProperty('--wood', sprite(96, 40, (b, p) => {
+      for (let Y = 0; Y < 40; Y++) for (let X = 0; X < 96; X++) {
+        const plank = Math.floor(Y / 5), off = Math.floor(hash(plank, 1) * 48), seg = Math.floor((X + off) / 48);
+        const joint = (X + off) % 48 === 0, edge = Y % 5 === 4;
+        const tone = (hash(plank, seg) - 0.5) * 26;
+        p(b, X, Y, C.wood.map((v) => v + tone), joint || edge ? 0.86 : 1);
+      }
+    }));
+    root.setProperty('--net', sprite(14, 6, (b, p) => {
+      for (let Y = 0; Y < 6; Y++) { const inset = Math.round(Y * 0.5); for (let X = inset; X < 14 - inset; X++) if ((X + Y) % 3 === 0 || (X - Y + 30) % 3 === 0 || Y === 0) p(b, X, Y, C.net); }
+    }));
+  }
+  makeSprites();
+
   window.Arena = {
     start(canvas) {
       if (!ctx) {

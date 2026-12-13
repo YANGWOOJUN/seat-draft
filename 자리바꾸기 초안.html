@@ -83,25 +83,27 @@
   </footer>
 
   <div id="ball" class="ball" hidden aria-hidden="true">
-    <svg viewBox="0 0 100 100"><defs><radialGradient id="bg" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#E98A4C"/><stop offset=".7" stop-color="#C85A1E"/><stop offset="1" stop-color="#8A3A12"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(#bg)"/><g fill="none" stroke="#231208" stroke-width="2.6"><path d="M2 50h96M50 2v96"/><path d="M16 16c14 14 14 54 0 68M84 16c-14 14-14 54 0 68"/></g></svg>
+    <svg viewBox="0 0 100 100"><defs><filter id="pxBall" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100" color-interpolation-filters="sRGB"><feFlood x="5" y="5" width="1" height="1"/><feComposite x="0" y="0" width="10" height="10"/><feTile result="grid"/><feComposite in="SourceGraphic" in2="grid" operator="in"/><feMorphology operator="dilate" radius="5"/></filter><radialGradient id="bg" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#E98A4C"/><stop offset=".7" stop-color="#C85A1E"/><stop offset="1" stop-color="#8A3A12"/></radialGradient></defs><g filter="url(#pxBall)"><circle cx="50" cy="50" r="48" fill="url(#bg)"/><g fill="none" stroke="#231208" stroke-width="7"><path d="M2 50h96M50 2v96"/><path d="M18 14c14 14 14 58 0 72M82 14c-14 14-14 58 0 72"/></g></g></svg>
   </div>
 
   <!-- 정면 골대 클로즈업: 레이어 순서(림 뒤 → 공 → 그물 → 림 앞)로 공이 림 안으로 떨어지는 깊이감을 낸다 -->
   <div id="cam" class="cam" hidden>
     <div class="cam-name"><span id="camShooter"></span><b id="camResult"></b></div>
     <svg class="cam-svg" viewBox="0 -90 1000 790" aria-hidden="true">
-      <defs><radialGradient id="camBg" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#E98A4C"/><stop offset=".7" stop-color="#C85A1E"/><stop offset="1" stop-color="#8A3A12"/></radialGradient></defs>
+      <defs><radialGradient id="camBg" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#E98A4C"/><stop offset=".7" stop-color="#C85A1E"/><stop offset="1" stop-color="#8A3A12"/></radialGradient><filter id="pxCam" filterUnits="userSpaceOnUse" x="0" y="-90" width="1000" height="790" color-interpolation-filters="sRGB"><feFlood x="6" y="-84" width="1" height="1"/><feComposite x="0" y="-90" width="12" height="12"/><feTile result="grid"/><feComposite in="SourceGraphic" in2="grid" operator="in"/><feMorphology operator="dilate" radius="6"/></filter></defs>
+      <g filter="url(#pxCam)">
       <rect x="290" y="40" width="420" height="270" rx="6" class="cam-board"/>
       <rect x="435" y="185" width="130" height="105" class="cam-square"/>
-      <text id="camSeat" x="500" y="128" class="cam-seat"></text>
       <rect x="486" y="306" width="28" height="30" class="cam-bracket"/>
       <path d="M390 345 A110 22 0 0 1 610 345" class="cam-rim back"/>
       <g id="camBall">
         <circle r="44" fill="url(#camBg)"/>
-        <g fill="none" stroke="#231208" stroke-width="2.4"><path d="M-44 0h88M0 -44v88"/><path d="M-31 -31c12 12 12 50 0 62M31 -31c-12 12-12 50 0 62"/></g>
+        <g fill="none" stroke="#231208" stroke-width="7"><path d="M-44 0h88M0 -44v88"/><path d="M-31 -31c12 12 12 50 0 62M31 -31c-12 12-12 50 0 62"/></g>
       </g>
       <g id="camNet" class="cam-net"></g>
       <path d="M390 345 A110 22 0 0 0 610 345" class="cam-rim"/>
+      </g>
+      <text id="camSeat" x="500" y="128" class="cam-seat"></text>
     </svg>
     <div id="camText" class="cam-text"></div>
     <div id="camFlash" class="cam-flash"></div>
