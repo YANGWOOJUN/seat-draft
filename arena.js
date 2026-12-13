@@ -287,10 +287,87 @@
     }, 70);
   })();
 
+  // ---- 쇼 화면 바닥: 위에서 내려다본 농구 코트 + 골대들을 한 장의 도트 그림으로 ----
+  // 화면 1칸 = --px. 캔버스를 바닥 크기/칸 크기로 만들고 CSS로 정수배 확대한다
+  const FLOOR = { glass: [200, 225, 245, 0.2], glare: [255, 255, 255, 0.28], navy: rgb('#13213A'), out: rgb('#05090F'), led: rgb('#FFB000') };
+  function blend(buf, w, h, X, Y, c, a) {
+    if (X < 0 || X >= w || Y < 0 || Y >= h) return;
+    const i = (Y * w + X) * 4; for (let k = 0; k < 3; k++) buf[i + k] = buf[i + k] * (1 - a) + c[k] * a; buf[i + 3] = 255;
+  }
+  function paintFloor(canvas, items, blink) {
+    const w = canvas.width, h = canvas.height, g = canvas.getContext('2d'), im = g.createImageData(w, h), b = im.data;
+    const p = (X, Y, c, k = 1) => { X = Math.round(X); Y = Math.round(Y); if (X < 0 || X >= w || Y < 0 || Y >= h) return; const i = (Y * w + X) * 4; b[i] = c[0] * k; b[i + 1] = c[1] * k; b[i + 2] = c[2] * k; b[i + 3] = 255; };
+    // 코트 좌표(길이 94 x 폭 50 피트)를 바닥 안쪽 사각형에 맞춘다
+    const m = 3, cw = w - 2 * m, ch = h - 2 * m;
+    const toX = (x) => m + (x / 94) * cw, toY = (y) => m + (y / 50) * ch;
+    for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) {
+      const x = ((X + 0.5 - m) / cw) * 94, y = ((Y + 0.5 - m) / ch) * 50;
+      const inKey = (x < 19 || x > 75) && y > 17 && y < 33, inCircle = ((x - 47) / 6) ** 2 + ((y - 25) / 6) ** 2 < 1;
+      if (x < 0 || x > 94 || y < 0 || y > 50) p(X, Y, C.apron);
+      else if (inKey || inCircle) p(X, Y, C.paint);
+      else {
+        const plank = Math.floor(Y / 4), off = Math.floor(hash(plank, 3) * 40), seg = Math.floor((X + off) / 40);
+        p(X, Y, C.wood.map((v) => v + (hash(plank, seg) - 0.5) * 24), (X + off) % 40 === 0 || Y % 4 === 3 ? 0.88 : 1);
+      }
+    }
+    // 코트 라인: 곡선도 칸 단위로 찍어 1칸 두께 계단선
+    // 백보드 뒤로 지나가는 라인은 그리지 않는다 (유리 너머로 선이 겹쳐 어수선해서)
+    const behindBoard = (X, Y) => items.some(({ board: q }) => X >= q.x - 1 && X <= q.x + q.w && Y >= q.y - 1 && Y <= q.y + q.h);
+    const lp = (X, Y) => { X = Math.round(X); Y = Math.round(Y); if (!behindBoard(X, Y)) p(X, Y, C.line); };
+    const seg = (x1, y1, x2, y2) => { const n = Math.max(Math.abs(toX(x2) - toX(x1)), Math.abs(toY(y2) - toY(y1))) * 2 + 1; for (let i = 0; i <= n; i++) lp(toX(x1 + ((x2 - x1) * i) / n), toY(y1 + ((y2 - y1) * i) / n)); };
+    const arc = (cx, cy, r, a1, a2) => { for (let t = a1; t <= a2; t += 0.004) lp(toX(cx + r * Math.cos(t)), toY(cy + r * Math.sin(t))); };
+    seg(0, 0, 94, 0); seg(0, 50, 94, 50); seg(0, 0, 0, 50); seg(94, 0, 94, 50); seg(47, 0, 47, 50);
+    arc(47, 25, 6, 0, Math.PI * 2);
+    const a3 = Math.asin(22 / 23.75);
+    for (const [bx, d] of [[0, 1], [94, -1]]) {
+      const kx = bx + 19 * d;
+      seg(bx, 17, kx, 17); seg(bx, 33, kx, 33); seg(kx, 17, kx, 33);
+      arc(kx, 25, 6, 0, Math.PI * 2);
+      seg(bx, 3, bx + 14 * d, 3); seg(bx, 47, bx + 14 * d, 47);
+      if (d > 0) arc(5.25, 25, 23.75, -a3, a3); else arc(88.75, 25, 23.75, Math.PI - a3, Math.PI + a3);
+    }
+    // 골대: 어두운 외곽선 → 흰 테두리 → 유리(또는 이름판) → 빨간 사각형 / 림 / 그물
+    for (const it of items) {
+      const { x, y, w: bw, h: bh } = it.board;
+      const frame = it.target || (it.pair && blink) ? FLOOR.led : C.line;
+      for (let X = x - 1; X <= x + bw; X++) { p(X, y - 1, FLOOR.out); p(X, y + bh, FLOOR.out); }
+      for (let Y = y - 1; Y <= y + bh; Y++) { p(x - 1, Y, FLOOR.out); p(x + bw, Y, FLOOR.out); }
+      for (let Y = y; Y < y + bh; Y++) for (let X = x; X < x + bw; X++) {
+        const edge = X === x || X === x + bw - 1 || Y === y || Y === y + bh - 1;
+        if (edge) p(X, Y, frame);
+        else if (it.filled) p(X, Y, FLOOR.navy);
+        else {
+          blend(b, w, h, X, Y, FLOOR.glass, FLOOR.glass[3]);
+          // 사선 반사광 두 줄 (계단)
+          const d = X - x - (y + bh - Y) * 1.6;
+          if ((d > bw * 0.08 && d < bw * 0.08 + 3) || (d > bw * 0.17 && d < bw * 0.17 + 1.5)) blend(b, w, h, X, Y, FLOOR.glare, FLOOR.glare[3]);
+        }
+      }
+      if (!it.filled) {
+        const sw = Math.max(4, Math.round(bw * 0.32)), sh = Math.max(3, Math.round(bh * 0.4)), sx = x + Math.round((bw - sw) / 2), sb = y + bh - 1 - Math.max(1, Math.round(bh * 0.08));
+        for (let X = sx; X < sx + sw; X++) p(X, sb - sh, C.rim);
+        for (let Y = sb - sh; Y <= sb; Y++) { p(sx, Y, C.rim); p(sx + sw - 1, Y, C.rim); }
+      }
+      // 림(2칸) + 외곽선
+      const rw = Math.round(bw * 0.5), rx = x + Math.round((bw - rw) / 2), ry = y + bh + 1;
+      for (let X = rx - 1; X <= rx + rw; X++) { p(X, ry - 1, FLOOR.out); p(X, ry + 2, FLOOR.out); }
+      for (let X = rx; X < rx + rw; X++) { p(X, ry, C.rim); p(X, ry + 1, C.rim, 0.78); }
+      p(rx - 1, ry, FLOOR.out); p(rx - 1, ry + 1, FLOOR.out); p(rx + rw, ry, FLOOR.out); p(rx + rw, ry + 1, FLOOR.out);
+      // 그물: 아래로 좁아지는 마름모 무늬
+      const nh = Math.max(3, Math.min(6, Math.round(bh * 0.22)));
+      for (let r = 0; r < nh; r++) {
+        const inset = Math.round((r + 1) * rw * 0.06), y0 = ry + 2 + r;
+        for (let X = rx + inset; X < rx + rw - inset; X++) if ((X + r) % 3 === 0 || (X - r + 300) % 3 === 0 || r === nh - 1) p(X, y0, C.net);
+      }
+    }
+    g.putImageData(im, 0, 0);
+  }
+
   const homeScene = { ribbonY: RIBBON_Y }, camScene = { ribbonY: CAM_RIBBON, hasFriend: true };
   window.Arena = {
     start(canvas) { run(homeScene, canvas, (sc) => { sc.base = buildBase(); sc.overlay = buildHoops(); sc.people = buildPeople(); }); },
     startCam(canvas) { run(camScene, canvas, (sc) => { sc.base = buildCamBase(); sc.people = buildPeople(8, CAM_RIBBON); }); },
+    paintFloor,
     react(type, ms = 2000) { reaction = type; reactionUntil = performance.now() + ms; },
     setFriend(name) { friend = name ? { name } : null; },
   };

@@ -139,11 +139,11 @@ select option { background: var(--arena); }
 .floor {
   position: relative; min-height: 0; padding: 6vh 3vw 2.4vh;
   background:
-    linear-gradient(180deg, rgba(10, 20, 36, .35), transparent 18%),
-    var(--wood) 0 0 / calc(96 * var(--px)) calc(40 * var(--px));
-  image-rendering: pixelated;
+    var(--arena);
+  overflow: hidden;
 }
-.floor::before { /* 코트 라인 */
+.floor-px { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+.floor::before { display: none; /* 코트 라인은 floorCanvas에 */
   content: ''; position: absolute; inset: 1.4vh 1.4vw; border: var(--px) solid #EEF1F5; pointer-events: none;
 }
 .podium {
@@ -155,30 +155,14 @@ select option { background: var(--arena); }
 
 /* 정면 골대 */
 .hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; }
-.hoop .board {
-  width: 100%; flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 2px 4px; overflow: hidden;
-  /* 유리 백보드: 푸른 회색 판 + 사선 반사광 두 줄 (도트 게임식) */
-  background:
-    linear-gradient(120deg, transparent 18%, rgba(255, 255, 255, .3) 18% 24%, transparent 24% 29%, rgba(255, 255, 255, .3) 29% 31%, transparent 31%),
-    rgba(200, 225, 245, .22);
-  border: var(--px) solid var(--chalk); border-radius: 0;
-  box-shadow: inset 0 calc(var(--px) * -1) 0 rgba(10, 20, 36, .35);
-  clip-path: polygon(var(--px) 0, calc(100% - var(--px)) 0, 100% var(--px), 100% calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%, 0 calc(100% - var(--px)), 0 var(--px));
-}
-.hoop .board::after { /* 백보드 안쪽 사각형 */
-  content: ''; position: absolute; width: 32%; height: 38%; bottom: 7%; border: var(--px) solid var(--rim); border-bottom: 0;
-}
+/* 골대 그림은 floorCanvas(도트)가 그린다. 여기선 자리·크기·이름만 */
+.hoop .board { width: 100%; flex: 1; min-height: 0; position: relative; display: grid; place-items: center; padding: 2px 4px; overflow: hidden; }
 .hoop .hname {
   position: relative; z-index: 1; font-family: var(--display); text-align: center; line-height: 1.1; word-break: keep-all;
   font-size: clamp(14px, 2.8vmin, 38px);
 }
-.hoop .rim { width: 50%; height: calc(var(--px) * 1.5); background: var(--rim); margin-top: calc(var(--px) * -.5); }
-.hoop .net {
-  width: 44%; aspect-ratio: 14 / 6; max-height: 4vmin; background: var(--net) center / 100% 100%; image-rendering: pixelated;
-}
-.hoop.filled .board { background: var(--stage); box-shadow: none; }
-.hoop.filled .board::after { opacity: 0; }
-.hoop.target .board { border-color: var(--led); }
+.hoop .rim { width: 50%; height: calc(var(--px) * 1.5); }
+.hoop .net { width: 44%; height: calc(var(--px) * 5); }
 .hoop.pop .board { animation: pop .45s ease-out; }
 @keyframes pop { 40% { transform: scale(1.08); } }
 
@@ -311,12 +295,10 @@ dialog h3 { margin-top: 0; }
 }
 
 /* 짝 성사: 두 골대 테두리가 LED색으로 깜빡 */
-.hoop.pair .board { border-color: var(--led); animation: pair-blink .35s steps(1) infinite; }
-@keyframes pair-blink { 50% { border-color: var(--chalk); } }
 /* 막판 3명: 코트 가장자리가 어두워지고 조명이 가운데로 모인다 */
 .floor::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 0 rgba(0, 0, 0, 0); transition: box-shadow 1.2s; z-index: 2; }
 body.clutch .floor::after { box-shadow: inset 0 0 18vmin 6vmin rgba(5, 9, 15, .85); }
-@media (prefers-reduced-motion: reduce) { .hoop.pair .board { animation: none; } }
+@media (prefers-reduced-motion: reduce) { }
 
 /* 코트사이드 친구 이름표: arena.js 가운데 102칸, 머리 위 85칸 → SVG 좌표로 환산 */
 .cam-friend {

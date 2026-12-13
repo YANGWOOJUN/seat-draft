@@ -323,6 +323,32 @@ function renderCourt() {
     }
   court.replaceChildren(...cells);
 }
+// 바닥·코트 라인·골대는 도트 그림 한 장(floorCanvas)으로 그린다. HTML 골대는 자리와 이름만 맡는다
+const pxUnit = () => Math.max(3, Math.min(innerWidth, innerHeight) * 0.0056); // style.css --px와 같은 값
+let floorBlink = false, blinkTimer = null, paintQueued = false;
+function repaintFloor() {
+  paintQueued = false;
+  if (!show || $('show').hidden) return;
+  const floor = document.querySelector('.floor'), cv = $('floorCanvas'), P = pxUnit(), fr = floor.getBoundingClientRect();
+  cv.width = Math.ceil(fr.width / P); cv.height = Math.ceil(fr.height / P);
+  cv.style.width = cv.width * P + 'px'; cv.style.height = cv.height * P + 'px';
+  // 튀어 오르는(pop) 중에도 흔들리지 않게 변형 없는 골대 칸 위치와 백보드 높이로 잰다
+  const items = [...document.querySelectorAll('.hoop')].map((hp) => {
+    const r = hp.getBoundingClientRect(), bd = hp.querySelector('.board');
+    return {
+      board: { x: Math.round((r.left - fr.left) / P), y: Math.round((r.top - fr.top) / P), w: Math.round(r.width / P), h: Math.round(bd.offsetHeight / P) },
+      filled: hp.classList.contains('filled'), target: hp.classList.contains('target'), pair: hp.classList.contains('pair'),
+    };
+  });
+  Arena.paintFloor(cv, items, floorBlink);
+  const pairing = items.some((it) => it.pair);
+  if (pairing && !blinkTimer) blinkTimer = setInterval(() => { floorBlink = !floorBlink; queuePaint(); }, 350);
+  if (!pairing && blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; floorBlink = false; }
+}
+function queuePaint() { if (!paintQueued) { paintQueued = true; requestAnimationFrame(repaintFloor); } }
+new MutationObserver(queuePaint).observe($('court'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+new ResizeObserver(queuePaint).observe(document.querySelector('.floor'));
+
 const hoopEl = (k) => document.querySelector(`.hoop[data-key="${k}"]`);
 function rimPoint(k) {
   const r = hoopEl(k).querySelector('.rim').getBoundingClientRect();
