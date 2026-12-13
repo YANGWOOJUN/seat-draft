@@ -335,15 +335,15 @@
         for (let X = sx; X < sx + sw; X++) p(X, sb - sh, C.rim);
         for (let Y = sb - sh; Y <= sb; Y++) { p(sx, Y, C.rim); p(sx + sw - 1, Y, C.rim); }
       }
-      // 림(2칸) + 외곽선
-      const rw = Math.round(bw * 0.5), rx = x + Math.round((bw - rw) / 2), ry = y + bh + 1;
-      for (let X = rx - 1; X <= rx + rw; X++) { p(X, ry - 1, FLOOR.out); p(X, ry + 2, FLOOR.out); }
-      for (let X = rx; X < rx + rw; X++) { p(X, ry, C.rim); p(X, ry + 1, C.rim, 0.78); }
-      p(rx - 1, ry, FLOOR.out); p(rx - 1, ry + 1, FLOOR.out); p(rx + rw, ry, FLOOR.out); p(rx + rw, ry + 1, FLOOR.out);
+      // 림(1칸) + 외곽선: 백보드보다 눈에 띄지 않게 가늘고 좁게
+      const rw = Math.round(bw * 0.34), rx = x + Math.round((bw - rw) / 2), ry = y + bh + 1;
+      for (let X = rx - 1; X <= rx + rw; X++) { p(X, ry - 1, FLOOR.out); p(X, ry + 1, FLOOR.out); }
+      for (let X = rx; X < rx + rw; X++) p(X, ry, C.rim);
+      p(rx - 1, ry, FLOOR.out); p(rx + rw, ry, FLOOR.out);
       // 그물: 아래로 좁아지는 마름모 무늬
-      const nh = Math.max(3, Math.min(6, Math.round(bh * 0.22)));
+      const nh = Math.max(2, Math.min(4, Math.round(bh * 0.16)));
       for (let r = 0; r < nh; r++) {
-        const inset = Math.round((r + 1) * rw * 0.06), y0 = ry + 2 + r;
+        const inset = Math.round((r + 1) * rw * 0.08), y0 = ry + 1 + r;
         for (let X = rx + inset; X < rx + rw - inset; X++) if ((X + r) % 3 === 0 || (X - r + 300) % 3 === 0 || r === nh - 1) p(X, y0, C.net);
       }
     }
