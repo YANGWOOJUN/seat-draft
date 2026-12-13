@@ -20,7 +20,7 @@
   const RIBBON_Y = 99, FLOOR_FROM = 105;
 
   // 관중 반응: cheer(골, 뛰며 두 팔) / aww(튕김, 머리 감싸기) / tense(림 돌 때, 다들 멈춤)
-  let reaction = null, reactionUntil = 0, friend = null;
+  let reaction = null, reactionUntil = 0, friends = [];
   const reacting = (t) => (t < reactionUntil ? reaction : null);
 
   // 사람 한 명: 머리 2칸, 몸 3칸. s배로 키워 그리고 pose에 따라 팔을 더한다
@@ -144,7 +144,7 @@
       const d = (X + off * 2) % 24, on = d >= row * 2 && d < row * 2 + 6 && (X + off * 2) % 96 < 60;
       put(buf, X, sc.ribbonY + 1 + row * 2, on ? C.ledOn : C.ledOff);
     }
-    if (sc.hasFriend && friend) drawFriend(buf, t, rx);
+    if (sc.hasFriend) for (const f of friends) drawFriend(buf, t, rx, f.side === 'R' ? FRIEND_XR : FRIEND_X);
     const hp = sc.overlay;
     if (hp) for (let i = 0; i < hp.length; i += 4) if (hp[i + 3]) { buf[i] = hp[i]; buf[i + 1] = hp[i + 1]; buf[i + 2] = hp[i + 2]; }
     // 관중석 카메라 플래시
@@ -176,18 +176,18 @@
   }
 
   // 옆자리 친구: 골대 왼쪽 코트사이드(리본 보드 앞)에 선 10x12 도트 인물, 주황 저지 + 어두운 테두리 + 뒤 조명.
-  // 위치는 CSS .cam-friend 이름표와 맞춘다 (가운데 102칸, 머리 위 85칸)
-  const FRIEND_X = 97, FRIEND_FLOOR = 100;
+  // 위치는 CSS .cam-friend 이름표와 맞춘다 (왼쪽 가운데 102칸, 오른쪽은 화면 가운데 160칸 기준 대칭 218칸)
+  const FRIEND_X = 97, FRIEND_XR = 213, FRIEND_FLOOR = 100;
   const POSES = {
     idle: ['...hhhh...', '..hhhhhh..', '..hssssh..', '..ssssss..', '...ssss...', '..jjjjjj..', '.jjjjjjjj.', '.jjjjjjjj.', '.sjjjjjjs.', '.sjjjjjjs.', '..jjjjjj..', '..jjjjjj..'],
     up: ['s..hhhh..s', 's.hhhhhh.s', 'j.hssssh.j', 'j.ssssss.j', 'jj.ssss.jj', '.jjjjjjjj.', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..'],
     head: ['..sshhss..', '.jhhhhhhj.', 'j.hssssh.j', 'j.ssssss.j', '.j.ssss.j.', '..jjjjjj..', '.jjjjjjjj.', '.jjjjjjjj.', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..'],
   };
   const FC = { h: rgb('#14100C'), s: rgb('#DDB08C'), j: rgb('#FFB000') }, OUT = rgb('#05090F');
-  function drawFriend(buf, t, rx) {
+  function drawFriend(buf, t, rx, FX) {
     // 조명: 친구 뒤 관중석을 밝게
-    for (let y = FRIEND_FLOOR - 26; y < FRIEND_FLOOR; y++) for (let x = FRIEND_X - 12; x < FRIEND_X + 22; x++) {
-      const dx = (x - FRIEND_X - 5) / 17, dy = (y - FRIEND_FLOOR + 10) / 14;
+    for (let y = FRIEND_FLOOR - 26; y < FRIEND_FLOOR; y++) for (let x = FX - 12; x < FX + 22; x++) {
+      const dx = (x - FX - 5) / 17, dy = (y - FRIEND_FLOOR + 10) / 14;
       if (dx * dx + dy * dy > 1 || y >= CAM_RIBBON) continue;
       const i = (y * W + x) * 4; buf[i] = Math.min(255, buf[i] * 1.6 + 16); buf[i + 1] = Math.min(255, buf[i + 1] * 1.6 + 16); buf[i + 2] = Math.min(255, buf[i + 2] * 1.6 + 20);
     }
@@ -196,8 +196,8 @@
     const top = FRIEND_FLOOR - pose.length - jump;
     const on = (x, y) => pose[y] && pose[y][x] && pose[y][x] !== '.';
     for (let y = -1; y <= pose.length; y++) for (let x = -1; x <= 10; x++) {
-      if (on(x, y)) put(buf, FRIEND_X + x, top + y, FC[pose[y][x]]);
-      else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) put(buf, FRIEND_X + x, top + y, OUT);
+      if (on(x, y)) put(buf, FX + x, top + y, FC[pose[y][x]]);
+      else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) put(buf, FX + x, top + y, OUT);
     }
   }
 
@@ -356,6 +356,7 @@
     startCam(canvas) { run(camScene, canvas, (sc) => { sc.base = buildCamBase(); sc.people = buildPeople(8, CAM_RIBBON); }); },
     paintFloor,
     react(type, ms = 2000) { reaction = type; reactionUntil = performance.now() + ms; },
-    setFriend(name) { friend = name ? { name } : null; },
+    // [{ name, side: 'L' | 'R' }] 왼쪽·오른쪽 코트사이드에 한 명씩
+    setFriends(list) { friends = list || []; },
   };
 })();

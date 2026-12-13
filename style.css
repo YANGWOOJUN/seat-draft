@@ -306,6 +306,12 @@ dialog h3 { margin-top: 0; }
     font-family: var(--display); font-size: 13pt; color: #fff; background: #0F1B2E;
   }
   .p-court.teacher .p-front { margin: 5mm auto 0; }
+  .p-note {
+    display: flex; align-items: center; gap: 6mm; margin-top: 4mm; padding: 3mm 5mm;
+    border: .6mm solid #0F1B2E; border-left: 2.4mm solid #E2541B; font-size: 11.5pt; line-height: 1.5;
+  }
+  .p-note p { margin: 0; flex: 1; word-break: keep-all; }
+  .p-sign { font-family: var(--display); font-size: 12pt; white-space: nowrap; }
   .p-grid { position: relative; z-index: 1; flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); column-gap: 5mm; row-gap: 4mm; }
   .p-hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; break-inside: avoid; container-type: size; }
   .p-board {
@@ -338,6 +344,7 @@ body.clutch .floor::after { box-shadow: inset 0 0 18vmin 6vmin rgba(5, 9, 15, .8
   display: grid; justify-items: center; line-height: 1.15; white-space: nowrap;
   background: rgba(5, 9, 15, .88); border-bottom: var(--px) solid var(--led); padding: .25em .7em .3em;
 }
+.cam-friend.right { left: 93.5%; }
 .cam-friend small { color: var(--muted); font-size: clamp(11px, 1.5vmin, 16px); }
 .cam-friend b { color: var(--led); font-family: var(--display); font-weight: 400; font-size: clamp(16px, 2.6vmin, 30px); }
 

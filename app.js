@@ -438,6 +438,23 @@ function placeStudent(sid) {
   $('jtNum').textContent = Object.keys(show.filled).length;
 }
 
+// 클로즈업에서 반응할 옆자리 친구: 짝 배치면 짝 한 명, 한 자리씩 배치(바로 옆 칸이 통로)면 통로 건너 왼쪽·오른쪽 가장 가까운 자리
+function sideFriends(k) {
+  const [r, c] = SeatAlgo.parse(k), seats = show.cls.seats;
+  const pair = partnerOf(k);
+  if (pair) return [{ sid: pair.sid, side: SeatAlgo.parse(pair.k)[1] < c ? 'L' : 'R' }];
+  if (`${r},${c - 1}` in seats || `${r},${c + 1}` in seats) return []; // 짝 자리가 아직 비어 있음
+  const out = [];
+  for (const [d, side] of [[-1, 'L'], [1, 'R']])
+    for (let x = c + d; x >= 0 && x < show.cls.cols; x += d) {
+      const n = `${r},${x}`;
+      if (!(n in seats)) continue;
+      if (show.filled[n]) out.push({ sid: show.filled[n], side });
+      break;
+    }
+  return out;
+}
+
 // 같은 줄 바로 옆 칸(통로 없이 붙은 자리)에 이미 앉은 학생 = 짝
 function partnerOf(k) {
   const [r, c] = SeatAlgo.parse(k);
@@ -559,11 +576,14 @@ async function camOpen(k, sid) {
   ballPos = { x: 500 + (Math.random() - 0.5) * 200, y: 880, s: 2.8, r: 0, o: 1 };
   camBall.style.transform = tf(ballPos);
   camBall.style.opacity = '1';
-  // 이 골대 옆자리에 이미 앉은 친구는 관중석 맨 앞줄에서 지켜본다
-  const friend = partnerOf(k);
-  Arena.setFriend(friend ? nameOf(friend.sid) : null);
-  $('camFriend').hidden = !friend;
-  if (friend) $('camFriendName').textContent = nameOf(friend.sid);
+  // 이 골대 옆자리에 이미 앉은 친구는 관중석 맨 앞줄에서 지켜본다 (왼쪽 친구는 왼쪽, 오른쪽 친구는 오른쪽)
+  const friends = sideFriends(k);
+  Arena.setFriends(friends.map((f) => ({ name: nameOf(f.sid), side: f.side })));
+  for (const [side, box, nm] of [['L', 'camFriend', 'camFriendName'], ['R', 'camFriendR', 'camFriendNameR']]) {
+    const f = friends.find((x) => x.side === side);
+    $(box).hidden = !f;
+    if (f) $(nm).textContent = nameOf(f.sid);
+  }
   const r = hoopEl(k).getBoundingClientRect();
   cam.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
   cam.hidden = false;
@@ -602,7 +622,8 @@ function freeSpot() {
   let best;
   for (let i = 0; i < 12; i++) {
     const left = Math.random() < 0.5, x = left ? -220 + Math.random() * 420 : 760 + Math.random() * 440;
-    const y = -20 + Math.random() * (left ? 260 : 400);
+    // 아래쪽은 양옆 친구 자리라 비워 둔다
+    const y = -20 + Math.random() * 260;
     best = { x, y };
     if (bubbleSpots.every((p) => Math.abs(p.x - x) > 180 || Math.abs(p.y - y) > 70)) break;
   }
@@ -617,6 +638,7 @@ function crowdSay(kind) {
     bubble(pickOne(CROWD_LINES[kind]), p.x, p.y);
   }, (i * span) / n + Math.random() * 120);
   if (!$('camFriend').hidden) setTimeout(() => !cam.hidden && bubble(pickOne(FRIEND_LINES[kind]), 175, 330, 'friend'), 250);
+  if (!$('camFriendR').hidden) setTimeout(() => !cam.hidden && bubble(pickOne(FRIEND_LINES[kind]), 825, 330, 'friend'), 450);
 }
 
 // 정면에서 날아오는 슛: 가까이(크게) → 포물선 꼭대기 → 림 근처(작게)
@@ -936,7 +958,11 @@ async function printEntry(className, entry, view) {
       ball ? h('img', { class: 'p-ball', src: ball.getAttribute('href'), alt: '' }) : '',
       h('h1', {}, `${className} 자리표`),
       h('span', { class: 'p-meta' }, `${y}년 ${m}월 ${d}일, ${teacher ? '교사 시점' : '학생 시점'}`)),
-    h('div', { class: 'p-court' + (teacher ? ' teacher' : '') }, teacher ? '' : front, grid, teacher ? front : '')
+    h('div', { class: 'p-court' + (teacher ? ' teacher' : '') }, teacher ? '' : front, grid, teacher ? front : ''),
+    // 교탁에 붙여 두는 용도라 수업 들어오시는 선생님께 드리는 인사
+    teacher ? h('div', { class: 'p-note' },
+      h('p', {}, `${className} 자리 배치는 위와 같습니다. 자기 자리에 앉지 않은 학생이 있으면 말씀해 주세요. 담임이 잘 지도하겠습니다. 오늘도 즐거운 수업 되세요!`),
+      h('span', { class: 'p-sign' }, `${className} 담임 드림`)) : ''
   );
   // 이름 글자에 해당하는 글꼴 조각이 아직 안 받아졌으면 인쇄에서 기본 글꼴로 빠지므로 먼저 받아 둔다
   const text = className + Object.values(bySeat).join('') + '자리표칠판과교탁빈자리';
