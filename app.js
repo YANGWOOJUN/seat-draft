@@ -125,8 +125,21 @@ function loadState() {
     // PIN은 TV 화면 노출 방지용 잠금일 뿐 보안 장치가 아니라 평문으로 둔다 (설정 화면에 안내 문구 있음)
     pin: isObj(raw) && typeof raw.pin === 'string' && /^\d{4,8}$/.test(raw.pin) ? raw.pin : '',
     muted: isObj(raw) && raw.muted === true,
+    progress: isObj(raw) && validProgress(raw.progress, classes) ? raw.progress : null,
   };
 }
+
+// 진행 중인 판은 반의 학생·좌석이 그대로일 때만 이어갈 수 있다 (도중에 명단을 고쳤으면 무효)
+function validProgress(p, classes = state.classes) {
+  if (!isObj(p) || !Array.isArray(p.order) || !isObj(p.assign)) return false;
+  const cls = classes.find((c) => c.id === p.classId);
+  if (!cls || !Number.isInteger(p.next) || p.next < 1 || p.next >= p.order.length) return false;
+  const ids = new Set(cls.students.map((st) => st.id));
+  if (p.order.length !== ids.size || new Set(p.order).size !== ids.size || !p.order.every((id) => ids.has(id))) return false;
+  const seats = p.order.map((id) => p.assign[id]);
+  return seats.every((k) => typeof k === 'string' && k in cls.seats) && new Set(seats).size === seats.length;
+}
+const resumable = () => state.progress && state.progress.classId === state.currentId && validProgress(state.progress);
 
 let state = loadState();
 const cur = () => state.classes.find((c) => c.id === state.currentId);
@@ -170,6 +183,9 @@ function renderHomeBoard() {
   // 같은 내용을 두 번 이어 붙여 -50%만큼 흘리면 끊김 없이 반복된다
   $('homeTicker').replaceChildren(...[...items, ...items].map((t) => h('span', {}, t)));
   $('homeClass').textContent = cls.name;
+  const p = resumable();
+  $('resumeBtn').hidden = !p;
+  if (p) $('resumeBtn').textContent = `이어하기 ${state.progress.next}/${state.progress.order.length}명`;
 }
 
 function stepClass(d) {
@@ -738,12 +754,12 @@ async function shoot(sid, kind) {
 async function enterArena() {
   const fade = $('fade');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $('startBtn').disabled = true;
+  $('startBtn').disabled = $('resumeBtn').disabled = true;
   sfx.cheer();
   if (!reduce) {
     sfx.whoosh();
     const opt = (ms, easing = 'ease-in') => ({ duration: ms, easing, fill: 'forwards' });
-    for (const sel of ['.home-top', '#startBtn']) document.querySelector(sel).animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(24px)' }], opt(300, 'ease-out'));
+    for (const sel of ['.home-top', '#startBtn', '#resumeBtn']) document.querySelector(sel).animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(24px)' }], opt(300, 'ease-out'));
     document.querySelector('.scoreboard').animate([{ transform: 'none' }, { transform: 'translateY(-75vh)' }], opt(1100));
     document.querySelector('.arena').animate(
       [{ transform: 'none' }, { transform: 'scale(2.4)' }],
@@ -755,14 +771,15 @@ async function enterArena() {
 }
 async function fadeIntoShow() {
   // 홈 장면을 원래대로 돌려놓고(다음에 돌아왔을 때를 위해) 검은 화면을 걷어낸다
-  for (const sel of ['.home-top', '#startBtn', '.scoreboard', '.arena']) document.querySelector(sel).getAnimations().forEach((a) => a.cancel());
-  $('startBtn').disabled = false;
+  for (const sel of ['.home-top', '#startBtn', '#resumeBtn', '.scoreboard', '.arena']) document.querySelector(sel).getAnimations().forEach((a) => a.cancel());
+  $('startBtn').disabled = $('resumeBtn').disabled = false;
   await $('fade').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: 'ease-out', fill: 'forwards' }).finished;
 }
 
-async function startShow() {
+async function startShow(resume = false) {
   const cls = cur();
-  const res = SeatAlgo.assign(cls);
+  const prog = resume && resumable() ? state.progress : null;
+  const res = prog ? { ok: true, assign: prog.assign } : SeatAlgo.assign(cls);
   if (!res.ok) {
     // 교실 TV에 보이는 화면이라 구체적인 이유(비밀 설정)는 말하지 않는다
     $('homeMsg').textContent = '아직 시작할 수 없습니다. 교사 설정 맨 위의 점검 결과를 확인하세요.';
@@ -772,7 +789,10 @@ async function startShow() {
   await enterArena();
   const benefitIds = SeatAlgo.shuffle(Object.keys(cls.benefit));
   const others = SeatAlgo.shuffle(cls.students.map((s) => s.id).filter((id) => !(id in cls.benefit)));
-  show = { cls, assign: res.assign, order: [...benefitIds, ...others], filled: {}, done: false };
+  show = { cls, assign: res.assign, order: prog ? prog.order : [...benefitIds, ...others], filled: {}, done: false };
+  // 한 명 놓을 때마다 저장해 두면, 종이 울려 끊겨도 다음 시간에 같은 결과로 이어갈 수 있다
+  state.progress = { classId: cls.id, assign: show.assign, order: show.order, next: prog ? prog.next : 0 };
+  save();
   skipNow = skipAll = false;
 
   go('show');
@@ -788,11 +808,13 @@ async function startShow() {
   setShooter(0, '순위');
   $('ledPick').textContent = '';
 
+  const from = prog ? prog.next : 0;
+  for (const sid of show.order.slice(0, from)) placeStudent(sid);
   sfx.buzzer();
   await ledFlash(cls.name, 1400);
-  await ledFlash('자리 드래프트', 1400);
+  await ledFlash(prog ? '이어서 진행' : '자리 드래프트', 1400);
 
-  for (let i = 0; i < show.order.length; i++) {
+  for (let i = from; i < show.order.length; i++) {
     const sid = show.order[i];
     skipNow = false;
     const kind = sid in cls.benefit ? 'free' : i === show.order.length - 1 ? 'last' : 'normal';
@@ -819,20 +841,28 @@ async function startShow() {
       ledSet(nameOf(sid));
       ballEl.hidden = true;
       placeStudent(sid);
+      saveProgress(i + 1);
       sfx.pop();
       await sleepRaw(70);
       continue;
     }
     await shoot(sid, kind);
     placeStudent(sid);
+    saveProgress(i + 1);
     await sleep(400);
     await revealPair(show.assign[sid], sid);
   }
   finishShow();
 }
 
+function saveProgress(next) {
+  state.progress.next = next;
+  save();
+}
+
 function finishShow() {
   show.done = true;
+  state.progress = null;
   document.body.classList.remove('clutch');
   skipNow = skipAll = false; // 남은 학생 한 번에를 눌렀어도 마지막 연출은 보이게
   setMode('none');
@@ -857,7 +887,8 @@ function finishShow() {
   ledFlash('드래프트 종료', 0);
 }
 
-$('startBtn').addEventListener('click', startShow);
+$('startBtn').addEventListener('click', () => startShow(false));
+$('resumeBtn').addEventListener('click', () => startShow(true));
 $('shootBtn').addEventListener('click', () => shootResolve && shootResolve());
 $('skipBtn').addEventListener('click', () => requestSkip(false));
 $('skipAllBtn').addEventListener('click', () => requestSkip(true));
@@ -868,35 +899,45 @@ document.addEventListener('keydown', (e) => {
   if ($('show').hidden || !show) return;
   if ((e.key === ' ' || e.key === 'Enter') && shootResolve) { e.preventDefault(); shootResolve(); }
   if (e.key === 'ArrowRight') { e.preventDefault(); requestSkip(false); }
-  // 잘못 시작했을 때: 저장 없이 처음으로 (스펙: 도중 중단은 무효)
+  // 도중 중단: 처음 화면으로. 한 명 이상 놓였으면 홈에서 이어하기, 새로 시작하면 덮어쓴다
   if (e.key === 'Escape' && !show.done) location.reload();
 });
 
 // ---------------- 인쇄 ----------------
 // teacher 시점: 교탁에 서서 학생을 보는 방향이라 180° 뒤집고 칠판이 종이 아래쪽
-function printEntry(className, entry, view) {
+// 화면과 같은 농구 코트 컨셉: 연한 나무 바닥 + 코트 라인, 자리마다 백보드·림·그물
+async function printEntry(className, entry, view) {
   const teacher = view === 'teacher';
   const bySeat = {};
   for (const [sid, k] of Object.entries(entry.assign)) bySeat[k] = entry.names[sid];
   const seatSet = new Set(entry.seats);
-  const rows = [...Array(entry.rows).keys()];
+  const rows = [...Array(entry.rows).keys()].filter((r) => entry.seats.some((k) => SeatAlgo.parse(k)[0] === r));
   const cols = [...Array(entry.cols).keys()];
   if (teacher) { rows.reverse(); cols.reverse(); }
   const colHas = (c) => entry.seats.some((k) => SeatAlgo.parse(k)[1] === c);
 
-  const grid = h('div', { class: 'p-grid', style: `grid-template-columns:${cols.map((c) => (colHas(c) ? '1fr' : '.35fr')).join(' ')}` });
+  const grid = h('div', { class: 'p-grid', style: `grid-template-columns:${cols.map((c) => (colHas(c) ? '1fr' : '.35fr')).join(' ')};--rows:${rows.length}` });
   for (const r of rows)
     for (const c of cols) {
       const k = `${r},${c}`;
       grid.append(seatSet.has(k)
-        ? h('div', { class: 'p-seat' + (bySeat[k] ? '' : ' empty') }, bySeat[k] || '빈자리')
+        ? h('div', { class: 'p-hoop' + (bySeat[k] ? '' : ' empty') },
+            h('div', { class: 'p-board' }, bySeat[k] || '빈자리'), h('div', { class: 'p-rim' }), h('div', { class: 'p-net' }))
         : h('div'));
     }
   const front = h('div', { class: 'p-front' }, teacher ? '칠판과 교탁 (교사가 서서 보는 방향)' : '칠판과 교탁');
+  const [y, m, d] = entry.date.slice(0, 10).split('-').map(Number);
+  const ball = document.querySelector('.ball-sprite');
   $('printArea').replaceChildren(
-    h('div', { class: 'p-title' }, h('h1', {}, `${className} 자리표`), h('span', {}, `${entry.date}  ${teacher ? '교사 시점' : '학생 시점'}`)),
-    teacher ? '' : front, grid, teacher ? front : ''
+    h('div', { class: 'p-head' },
+      ball ? h('img', { class: 'p-ball', src: ball.getAttribute('href'), alt: '' }) : '',
+      h('h1', {}, `${className} 자리표`),
+      h('span', { class: 'p-meta' }, `${y}년 ${m}월 ${d}일, ${teacher ? '교사 시점' : '학생 시점'}`)),
+    h('div', { class: 'p-court' + (teacher ? ' teacher' : '') }, teacher ? '' : front, grid, teacher ? front : '')
   );
+  // 이름 글자에 해당하는 글꼴 조각이 아직 안 받아졌으면 인쇄에서 기본 글꼴로 빠지므로 먼저 받아 둔다
+  const text = className + Object.values(bySeat).join('') + '자리표칠판과교탁빈자리';
+  await Promise.race([document.fonts.load('20px "Black Han Sans"', text), sleepRaw(1500)]).catch(() => {});
   window.print();
 }
 

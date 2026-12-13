@@ -122,6 +122,9 @@ select option { background: var(--arena); }
 .btn-start:hover { background: #FFC23D; }
 .btn-start:active { transform: translateY(5px); box-shadow: 0 1px 0 #B37B00, 0 6px 16px rgba(0, 0, 0, .5); }
 .btn-start:focus-visible { outline: 3px solid var(--chalk); outline-offset: 4px; }
+.btn-resume { font-family: var(--display); font-size: clamp(16px, 2.4vh, 22px); color: var(--chalk); background: rgba(7, 13, 24, .8); border: 2px solid var(--chalk); border-radius: 0; padding: .3em 1.2em; cursor: pointer; box-shadow: 0 3px 0 #05090F; }
+.btn-resume:hover { color: var(--led); border-color: var(--led); }
+.btn-resume:focus-visible { outline: 3px solid var(--led); outline-offset: 3px; }
 .home-msg { color: var(--led); min-height: 1.2em; margin: 0; text-align: center; background: rgba(7, 13, 24, .8); padding: .3em .8em; border-radius: 0; }
 .home-msg:empty { visibility: hidden; }
 
@@ -280,19 +283,46 @@ dialog h3 { margin-top: 0; }
   .btn-start { transition: none; }
 }
 
-/* ---------- 인쇄 (A4 가로) ---------- */
-@page { size: A4 landscape; margin: 12mm; }
+/* ---------- 인쇄 (A4 가로): 위에서 본 농구 코트 위의 백보드들 ---------- */
+@page { size: A4 landscape; margin: 9mm; }
 @media print {
-  body { background: #fff; color: #000; }
+  body { background: #fff; color: #0F1B2E; }
   body > *:not(#printArea) { display: none !important; }
-  #printArea { display: block; font-family: var(--ui); }
-  .p-title { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6mm; }
-  .p-title h1 { font-size: 20pt; margin: 0; }
-  .p-title span { font-size: 11pt; color: #444; }
-  .p-front { text-align: center; border: 1.5pt solid #000; padding: 2mm; font-weight: 700; margin: 4mm auto; width: 60%; }
-  .p-grid { display: grid; gap: 3mm; }
-  .p-seat { border: 1pt solid #000; border-radius: 2mm; height: 18mm; display: grid; place-items: center; font-size: 14pt; font-weight: 700; }
-  .p-seat.empty { border-style: dashed; color: #999; font-weight: 400; font-size: 9pt; }
+  #printArea { display: block; font-family: var(--ui); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .p-head { display: flex; align-items: center; gap: 3mm; margin-bottom: 4mm; }
+  .p-ball { width: 9mm; height: 9mm; image-rendering: pixelated; }
+  .p-head h1 { font-family: var(--display); font-weight: 400; font-size: 24pt; line-height: 1; margin: 0; }
+  .p-meta { margin-left: auto; font-size: 10pt; color: #4A5568; }
+  .p-court {
+    position: relative; padding: 5mm 7mm 6mm; border: 1.4mm solid #0F1B2E;
+    background: repeating-linear-gradient(180deg, #F8EDDF 0 4mm, #F3E4D1 4mm 4.3mm);
+  }
+  /* 하프라인과 센터서클: 자리보다 뒤에 연하게 */
+  .p-court::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: .7mm; translate: -50% 0; background: #D8BC97; }
+  .p-court::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36mm; height: 36mm; translate: -50% -50%; border: .7mm solid #D8BC97; border-radius: 50%; }
+  .p-front {
+    position: relative; z-index: 1; width: 34%; margin: 0 auto 5mm; padding: 1.6mm 0 1.2mm; text-align: center;
+    font-family: var(--display); font-size: 13pt; color: #fff; background: #0F1B2E;
+  }
+  .p-court.teacher .p-front { margin: 5mm auto 0; }
+  .p-grid { position: relative; z-index: 1; display: grid; column-gap: 4mm; row-gap: 3mm; }
+  .p-hoop { display: flex; flex-direction: column; align-items: center; break-inside: avoid; }
+  .p-board {
+    width: 100%; height: clamp(9mm, calc(140mm / var(--rows) - 9mm), 19mm); display: grid; place-items: center; padding: 0 1mm;
+    font-family: var(--display); font-size: 15pt; line-height: 1.05; text-align: center; word-break: keep-all;
+    border: .9mm solid #0F1B2E;
+    /* 계단처럼 깎은 모서리 = 도트 느낌 */
+    clip-path: polygon(.9mm 0, calc(100% - .9mm) 0, 100% .9mm, 100% calc(100% - .9mm), calc(100% - .9mm) 100%, .9mm 100%, 0 calc(100% - .9mm), 0 .9mm);
+    background:
+      linear-gradient(120deg, transparent 8%, rgba(255, 255, 255, .75) 8% 13%, transparent 13% 17%, rgba(255, 255, 255, .75) 17% 19%, transparent 19%),
+      #C9D8E6;
+  }
+  .p-hoop.empty .p-board { font-family: var(--ui); font-size: 9pt; color: #6B7686; background: #EEF2F6; }
+  .p-rim { width: 50%; height: 1.4mm; background: #E2541B; border: .35mm solid #0F1B2E; border-top: 0; }
+  .p-net {
+    width: 42%; height: 3mm; clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%);
+    background: repeating-linear-gradient(45deg, #8A94A6 0 .3mm, transparent .3mm 1.3mm), repeating-linear-gradient(-45deg, #8A94A6 0 .3mm, transparent .3mm 1.3mm);
+  }
 }
 
 /* 짝 성사: 두 골대 테두리가 LED색으로 깜빡 */
