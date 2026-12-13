@@ -950,7 +950,7 @@ async function printEntry(className, entry, view) {
             h('div', { class: 'p-board', style: `--n:${(bySeat[k] || '').length}` }, bySeat[k] || '빈자리'), h('div', { class: 'p-rim' }), h('div', { class: 'p-net' }))
         : h('div'));
     }
-  const front = h('div', { class: 'p-front' }, teacher ? '칠판과 교탁 (교사가 서서 보는 방향)' : '칠판과 교탁');
+  const front = h('div', { class: 'p-front' }, '교탁');
   const [y, m, d] = entry.date.slice(0, 10).split('-').map(Number);
   const ball = document.querySelector('.ball-sprite');
   $('printArea').replaceChildren(
@@ -961,11 +961,13 @@ async function printEntry(className, entry, view) {
     h('div', { class: 'p-court' + (teacher ? ' teacher' : '') }, teacher ? '' : front, grid, teacher ? front : ''),
     // 교탁에 붙여 두는 용도라 수업 들어오시는 선생님께 드리는 인사
     teacher ? h('div', { class: 'p-note' },
-      h('p', {}, `${className} 자리 배치는 위와 같습니다. 자기 자리에 앉지 않은 학생이 있으면 말씀해 주세요. 담임이 잘 지도하겠습니다. 오늘도 즐거운 수업 되세요!`),
+      h('p', {}, `${className} 자리 배치는 위와 같습니다.`),
+      h('p', {}, '자기 자리에 앉지 않은 학생이 있으면 말씀해 주세요. 담임이 잘 지도하겠습니다.'),
+      h('p', { class: 'p-cheer' }, '오늘도 즐거운 수업 되세요!'),
       h('span', { class: 'p-sign' }, `${className} 담임 드림`)) : ''
   );
   // 이름 글자에 해당하는 글꼴 조각이 아직 안 받아졌으면 인쇄에서 기본 글꼴로 빠지므로 먼저 받아 둔다
-  const text = className + Object.values(bySeat).join('') + '자리표칠판과교탁빈자리';
+  const text = className + Object.values(bySeat).join('') + '자리표교탁빈자리담임드림';
   await Promise.race([document.fonts.load('20px "Black Han Sans"', text), sleepRaw(1500)]).catch(() => {});
   window.print();
 }

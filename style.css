@@ -306,12 +306,14 @@ dialog h3 { margin-top: 0; }
     font-family: var(--display); font-size: 13pt; color: #fff; background: #0F1B2E;
   }
   .p-court.teacher .p-front { margin: 5mm auto 0; }
+  /* 한 문장씩 줄을 나눠 왼쪽 정렬, 서명은 오른쪽 아래 */
   .p-note {
-    display: flex; align-items: center; gap: 6mm; margin-top: 4mm; padding: 3mm 5mm;
-    border: .6mm solid #0F1B2E; border-left: 2.4mm solid #E2541B; font-size: 11.5pt; line-height: 1.5;
+    position: relative; margin-top: 5mm; padding: 4mm 7mm 4mm 9mm;
+    border: .6mm solid #0F1B2E; border-left: 2.6mm solid #E2541B; font-size: 14pt; line-height: 1.6;
   }
-  .p-note p { margin: 0; flex: 1; word-break: keep-all; }
-  .p-sign { font-family: var(--display); font-size: 12pt; white-space: nowrap; }
+  .p-note p { margin: 0; word-break: keep-all; }
+  .p-note .p-cheer { font-weight: 700; }
+  .p-sign { position: absolute; right: 7mm; bottom: 4mm; font-family: var(--display); font-size: 15pt; }
   .p-grid { position: relative; z-index: 1; flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); column-gap: 5mm; row-gap: 4mm; }
   .p-hoop { display: flex; flex-direction: column; align-items: center; min-height: 0; break-inside: avoid; container-type: size; }
   .p-board {
