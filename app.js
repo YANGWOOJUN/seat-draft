@@ -962,7 +962,7 @@ async function printEntry(className, entry, view) {
     // 교탁에 붙여 두는 용도라 수업 들어오시는 선생님께 드리는 인사
     teacher ? h('div', { class: 'p-note' },
       h('p', {}, `${className} 자리 배치는 위와 같습니다.`),
-      h('p', {}, '혹시 자기 자리에 앉지 않은 학생이 있으면 편하게 알려 주세요. 함께 살펴보겠습니다.'),
+      h('p', {}, '혹시 자기 자리에 앉지 않은 학생이 있으면 편하게 알려 주세요. 바로 지도하겠습니다.'),
       h('p', { class: 'p-cheer' }, '오늘도 행복한 하루 되세요!'),
       h('span', { class: 'p-sign' }, `${className} 담임 드림`)) : ''
   );
