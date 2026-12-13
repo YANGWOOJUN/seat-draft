@@ -93,6 +93,7 @@
     <div class="cam-stage">
     <!-- 관중석·리본 보드·바닥 도트 배경. 100행이 아래 SVG의 y=500(바닥선)과 맞물리게 배치 -->
     <canvas id="camCanvas" class="cam-bg" width="320" height="180" aria-hidden="true"></canvas>
+    <div id="camFriend" class="cam-friend" hidden><small>옆자리</small><b id="camFriendName"></b></div>
     <svg class="cam-svg" viewBox="0 -90 1000 790" aria-hidden="true">
       <defs><filter id="pxCam" filterUnits="userSpaceOnUse" x="0" y="-90" width="1000" height="790" color-interpolation-filters="sRGB"><feFlood x="3" y="-87" width="1" height="1"/><feComposite x="0" y="-90" width="6" height="6"/><feTile result="grid"/><feComposite in="SourceGraphic" in2="grid" operator="in"/><feMorphology operator="dilate" radius="3"/></filter></defs>
       <g filter="url(#pxCam)">

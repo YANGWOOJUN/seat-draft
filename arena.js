@@ -19,7 +19,19 @@
   const SKIN = ['#C99A78', '#B07F5E', '#DDB08C', '#E3BC9A'].map(rgb);
   const RIBBON_Y = 99, FLOOR_FROM = 105;
 
-  let cheerUntil = 0;
+  // 관중 반응: cheer(골, 뛰며 두 팔) / aww(튕김, 머리 감싸기) / tense(림 돌 때, 다들 멈춤)
+  let reaction = null, reactionUntil = 0, friend = null;
+  const reacting = (t) => (t < reactionUntil ? reaction : null);
+
+  // 사람 한 명: 머리 2칸, 몸 3칸. s배로 키워 그리고 pose에 따라 팔을 더한다
+  function drawPerson(buf, x, y, p, dim, s, pose, outline) {
+    if (outline) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) drawPerson(buf, x + ox, y + oy, { hair: outline, skin: outline, shirt: outline }, 1, s, pose);
+    const px = (ux, uy, c, k = dim) => { for (let i = 0; i < s; i++) for (let j = 0; j < s; j++) put(buf, x + ux * s + i, y + uy * s + j, c, k); };
+    px(0, 0, p.hair); px(1, 0, p.hair); px(0, 1, p.skin); px(1, 1, p.skin);
+    for (let ux = 0; ux <= 2; ux++) { px(ux, 2, p.shirt); px(ux, 3, p.shirt); }
+    if (pose === 'up') { px(-1, 0, p.skin); px(-1, 1, p.shirt); px(3, 0, p.skin); px(3, 1, p.shirt); }
+    if (pose === 'head') { px(0, -1, p.skin); px(1, -1, p.skin); px(-1, 1, p.shirt); px(2, -1, p.shirt); }
+  }
 
   function put(buf, X, Y, c, k = 1) {
     X = Math.round(X); Y = Math.round(Y);
@@ -118,14 +130,13 @@
 
   // 관중·리본 보드·플래시는 첫 화면과 클로즈업이 같이 쓴다
   function frame(sc, t) {
-    const buf = sc.img.data, cheer = t < cheerUntil;
+    const buf = sc.img.data, rx = reacting(t), cheer = rx === 'cheer';
     buf.set(sc.base);
     for (const p of sc.people) {
-      // 평소엔 몇 명씩 들썩이고, 골이 들어가면 다 같이 뛴다
-      const up = cheer ? (Math.floor(t / 110 + p.phase) % 2) * 2 : Math.sin(t / 260 + p.phase) > 0.93 ? 1 : 0, y = p.y - up;
-      put(buf, p.x, y, p.hair, p.dim); put(buf, p.x + 1, y, p.hair, p.dim);
-      put(buf, p.x, y + 1, p.skin, p.dim); put(buf, p.x + 1, y + 1, p.skin, p.dim);
-      for (let dx = -0.4; dx <= 2; dx++) { put(buf, p.x + dx, y + 2, p.shirt, p.dim); put(buf, p.x + dx, y + 3, p.shirt, p.dim); }
+      // 평소엔 몇 명씩 들썩이고, 반응 중엔 대부분(약 70%)이 같은 동작을 한다
+      const joins = rx && (p.phase % 10) < 7;
+      const up = joins && cheer ? (Math.floor(t / 110 + p.phase) % 2) * 2 : !rx && Math.sin(t / 260 + p.phase) > 0.93 ? 1 : 0;
+      drawPerson(buf, p.x, p.y - up, p, p.dim, 1, joins ? (cheer ? 'up' : rx === 'aww' ? 'head' : null) : null);
     }
     // 리본 보드: 점등된 LED가 오른쪽으로 흐른다
     const off = Math.floor(t / 70);
@@ -133,6 +144,7 @@
       const d = (X + off * 2) % 24, on = d >= row * 2 && d < row * 2 + 6 && (X + off * 2) % 96 < 60;
       put(buf, X, sc.ribbonY + 1 + row * 2, on ? C.ledOn : C.ledOff);
     }
+    if (sc.hasFriend && friend) drawFriend(buf, t, rx);
     const hp = sc.overlay;
     if (hp) for (let i = 0; i < hp.length; i += 4) if (hp[i + 3]) { buf[i] = hp[i]; buf[i + 1] = hp[i + 1]; buf[i + 2] = hp[i + 2]; }
     // 관중석 카메라 플래시
@@ -161,6 +173,32 @@
       sc.raf = requestAnimationFrame(loop);
     };
     sc.raf = requestAnimationFrame(loop);
+  }
+
+  // 옆자리 친구: 골대 왼쪽 코트사이드(리본 보드 앞)에 선 10x12 도트 인물, 주황 저지 + 어두운 테두리 + 뒤 조명.
+  // 위치는 CSS .cam-friend 이름표와 맞춘다 (가운데 102칸, 머리 위 85칸)
+  const FRIEND_X = 97, FRIEND_FLOOR = 100;
+  const POSES = {
+    idle: ['...hhhh...', '..hhhhhh..', '..hssssh..', '..ssssss..', '...ssss...', '..jjjjjj..', '.jjjjjjjj.', '.jjjjjjjj.', '.sjjjjjjs.', '.sjjjjjjs.', '..jjjjjj..', '..jjjjjj..'],
+    up: ['s..hhhh..s', 's.hhhhhh.s', 'j.hssssh.j', 'j.ssssss.j', 'jj.ssss.jj', '.jjjjjjjj.', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..'],
+    head: ['..sshhss..', '.jhhhhhhj.', 'j.hssssh.j', 'j.ssssss.j', '.j.ssss.j.', '..jjjjjj..', '.jjjjjjjj.', '.jjjjjjjj.', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..', '..jjjjjj..'],
+  };
+  const FC = { h: rgb('#14100C'), s: rgb('#DDB08C'), j: rgb('#FFB000') }, OUT = rgb('#05090F');
+  function drawFriend(buf, t, rx) {
+    // 조명: 친구 뒤 관중석을 밝게
+    for (let y = FRIEND_FLOOR - 26; y < FRIEND_FLOOR; y++) for (let x = FRIEND_X - 12; x < FRIEND_X + 22; x++) {
+      const dx = (x - FRIEND_X - 5) / 17, dy = (y - FRIEND_FLOOR + 10) / 14;
+      if (dx * dx + dy * dy > 1 || y >= CAM_RIBBON) continue;
+      const i = (y * W + x) * 4; buf[i] = Math.min(255, buf[i] * 1.6 + 16); buf[i + 1] = Math.min(255, buf[i + 1] * 1.6 + 16); buf[i + 2] = Math.min(255, buf[i + 2] * 1.6 + 20);
+    }
+    const pose = POSES[rx === 'cheer' ? 'up' : rx === 'aww' || rx === 'tense' ? 'head' : 'idle'];
+    const jump = rx === 'cheer' ? (Math.floor(t / 110) % 2) * 2 : rx ? 0 : Math.floor(t / 600) % 2;
+    const top = FRIEND_FLOOR - pose.length - jump;
+    const on = (x, y) => pose[y] && pose[y][x] && pose[y][x] !== '.';
+    for (let y = -1; y <= pose.length; y++) for (let x = -1; x <= 10; x++) {
+      if (on(x, y)) put(buf, FRIEND_X + x, top + y, FC[pose[y][x]]);
+      else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) put(buf, FRIEND_X + x, top + y, OUT);
+    }
   }
 
   // 클로즈업 배경: 코트 안에서 골대 쪽(베이스라인)을 바라본 장면.
@@ -249,10 +287,11 @@
     }, 70);
   })();
 
-  const homeScene = { ribbonY: RIBBON_Y }, camScene = { ribbonY: CAM_RIBBON };
+  const homeScene = { ribbonY: RIBBON_Y }, camScene = { ribbonY: CAM_RIBBON, hasFriend: true };
   window.Arena = {
     start(canvas) { run(homeScene, canvas, (sc) => { sc.base = buildBase(); sc.overlay = buildHoops(); sc.people = buildPeople(); }); },
     startCam(canvas) { run(camScene, canvas, (sc) => { sc.base = buildCamBase(); sc.people = buildPeople(8, CAM_RIBBON); }); },
-    cheer(ms = 1800) { cheerUntil = performance.now() + ms; },
+    react(type, ms = 2000) { reaction = type; reactionUntil = performance.now() + ms; },
+    setFriend(name) { friend = name ? { name } : null; },
   };
 })();

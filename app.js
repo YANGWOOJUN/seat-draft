@@ -185,7 +185,7 @@ $('classNext').addEventListener('click', () => stepClass(1));
 // ---------------- 소리 (Web Audio 합성, 음원 파일 없음) ----------------
 let audio;
 function ac() {
-  if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); loadSamples(); }
   if (audio.state === 'suspended') audio.resume();
   return audio;
 }
@@ -200,6 +200,27 @@ function tone(freq, dur, type = 'sine', vol = 0.2, endFreq) {
   o.connect(g).connect(a.destination);
   o.start(t);
   o.stop(t + dur);
+}
+// 실제 녹음 (퍼블릭 도메인·CC0, sounds/CREDITS.md). 못 불러오면(파일을 직접 열었을 때 등) 합성음으로 대신한다
+const SAMPLE_FILES = { hurray: 'hurray.ogg', applause: 'applause.ogg', ohhh: 'ohhh.ogg', rim: 'rim.wav', whoosh: 'whoosh.wav' };
+const samples = {};
+function loadSamples() {
+  for (const [k, f] of Object.entries(SAMPLE_FILES)) {
+    fetch('sounds/' + f).then((r) => r.arrayBuffer()).then((b) => audio.decodeAudioData(b)).then((buf) => { samples[k] = buf; }).catch(() => {});
+  }
+}
+// 녹음 일부만 잘라 재생. 끝은 0.3초 동안 줄여서 뚝 끊기지 않게
+function play(name, { offset = 0, dur, vol = 1, rate = 1 } = {}) {
+  if (state.muted || skipNow) return true;
+  const buf = samples[name];
+  if (!buf) return false;
+  const a = ac(), src = a.createBufferSource(), g = a.createGain(), t = a.currentTime;
+  src.buffer = buf; src.playbackRate.value = rate;
+  g.gain.setValueAtTime(vol, t);
+  if (dur) { g.gain.setValueAtTime(vol, t + Math.max(0, dur - 0.3)); g.gain.linearRampToValueAtTime(0, t + dur); }
+  src.connect(g).connect(a.destination);
+  src.start(t, offset, dur);
+  return true;
 }
 function noise(dur, freq, vol = 0.2, q = 1, swell = false) {
   if (state.muted || skipNow) return; // 건너뛰기 중엔 소리가 한꺼번에 터지지 않게
@@ -217,19 +238,21 @@ function noise(dur, freq, vol = 0.2, q = 1, swell = false) {
   src.start(t);
 }
 const sfx = {
-  whoosh: () => noise(0.4, 900, 0.25, 0.8),
+  whoosh: () => play('whoosh', { vol: 0.8, rate: 0.8 }) || noise(0.4, 900, 0.25, 0.8),
   // 쇠 림은 배음이 정수배가 아니라 '깡' 소리가 난다
-  rim: () => { for (const [f, v, d] of [[410, 0.22, 0.35], [1090, 0.1, 0.25], [1980, 0.06, 0.18], [3240, 0.03, 0.12]]) tone(f, d, 'sine', v); noise(0.05, 2500, 0.2, 2); },
+  rim: () => play('rim', { vol: 0.9, rate: 0.85 + Math.random() * 0.3 }) || (() => { for (const [f, v, d] of [[410, 0.22, 0.35], [1090, 0.1, 0.25], [1980, 0.06, 0.18], [3240, 0.03, 0.12]]) tone(f, d, 'sine', v); noise(0.05, 2500, 0.2, 2); })(),
   tick: () => tone(700 + Math.random() * 200, 0.05, 'triangle', 0.07),
   swish: () => { noise(0.18, 5200, 0.3, 0.8); setTimeout(() => noise(0.4, 3000, 0.22, 0.5), 60); },
   buzzer: () => { tone(160, 0.6, 'square', 0.09); tone(240, 0.6, 'sawtooth', 0.05); },
   // 관중: 대역이 다른 소음 세 겹 + 휘파람
-  cheer: () => { noise(2.2, 700, 0.2, 0.4, true); noise(2, 1500, 0.14, 0.5, true); noise(1.6, 3200, 0.06, 0.7, true); setTimeout(() => tone(1800, 0.5, 'sine', 0.035, 2600), 300); },
+  cheer: () => (play('hurray', { vol: 0.9 }) && play('applause', { offset: 1.2, dur: 4.5, vol: 0.7 })) || (() => { noise(2.2, 700, 0.2, 0.4, true); noise(2, 1500, 0.14, 0.5, true); noise(1.6, 3200, 0.06, 0.7, true); setTimeout(() => tone(1800, 0.5, 'sine', 0.035, 2600), 300); })(),
   pop: () => tone(880, 0.08, 'sine', 0.12, 1320),
   beep: () => { tone(1320, 0.12, 'square', 0.06); setTimeout(() => tone(1760, 0.22, 'square', 0.06), 120); },
   drum: () => { for (let i = 0; i < 12; i++) setTimeout(() => noise(0.06, 180, 0.3, 1.2), i * 50); },
   heart: () => { tone(62, 0.16, 'sine', 0.6); setTimeout(() => tone(52, 0.2, 'sine', 0.45), 170); },
-  ooh: () => { noise(1.4, 420, 0.24, 0.7, true); noise(1.2, 900, 0.1, 0.8, true); },
+  // 녹음 앞부분 '오~'(긴장), 뒷부분 '아~'(아쉬움)
+  ooh: () => play('ohhh', { offset: 0, dur: 1.7, vol: 0.9 }) || (noise(1.4, 420, 0.24, 0.7, true), noise(1.2, 900, 0.1, 0.8, true)),
+  aww: () => play('ohhh', { offset: 2.4, dur: 2.1, vol: 0.9 }) || (noise(1.4, 420, 0.24, 0.7, true), noise(1.2, 900, 0.1, 0.8, true)),
   zoom: () => noise(0.3, 2200, 0.12, 0.5),
 };
 // 교실 TV에서 주소창·즐겨찾기 줄을 가려 몰입을 지킨다
@@ -490,6 +513,11 @@ async function camOpen(k, sid) {
   ballPos = { x: 500 + (Math.random() - 0.5) * 200, y: 880, s: 2.8, r: 0, o: 1 };
   camBall.style.transform = tf(ballPos);
   camBall.style.opacity = '1';
+  // 이 골대 옆자리에 이미 앉은 친구는 관중석 맨 앞줄에서 지켜본다
+  const friend = partnerOf(k);
+  Arena.setFriend(friend ? nameOf(friend.sid) : null);
+  $('camFriend').hidden = !friend;
+  if (friend) $('camFriendName').textContent = nameOf(friend.sid);
   const r = hoopEl(k).getBoundingClientRect();
   cam.style.transformOrigin = `${r.left + r.width / 2}px ${r.top + r.height / 2}px`;
   cam.hidden = false;
@@ -529,6 +557,8 @@ async function rimBounces(n) {
 // 림 위를 빙글빙글 — 점점 느려지는 슬로모션 + 심장 박동
 async function rimRoll(ms) {
   cam.classList.add('tense');
+  sfx.ooh();
+  Arena.react('tense', 4000);
   const beat = setInterval(sfx.heart, 650);
   sfx.heart();
   const th0 = ballPos.x >= 500 ? 0 : Math.PI;
@@ -555,7 +585,8 @@ async function popOut() {
   const side = ballPos.x >= 500 ? 1 : -1;
   sfx.rim();
   shakeCam();
-  sfx.ooh();
+  sfx.aww();
+  Arena.react('aww', 2200);
   cam.classList.remove('tense');
   await moveBall([
     { x: ballPos.x + side * 230, y: 110, s: 1.2, r: ballPos.r + 200, offset: 0.45, easing: 'ease-in' },
@@ -568,7 +599,7 @@ async function celebrate(k, sid, text) {
   $('camFlash').animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 450, easing: 'ease-out' });
   sfx.buzzer();
   sfx.cheer();
-  Arena.cheer();
+  Arena.react('cheer', 2200);
   confetti();
   camSay(seatLabel(k), 'in');
   $('camShooter').textContent = nameOf(sid);
