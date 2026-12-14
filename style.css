@@ -81,6 +81,9 @@ select option { background: var(--arena); }
 .arena { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 70%; image-rendering: pixelated; transform-origin: 50% 74%; }
 .home-top { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; }
 .privacy { margin: 0; color: var(--muted); font-size: .8rem; }
+/* 첫 화면에만 작게. 쇼 화면과 인쇄물에는 넣지 않는다 */
+.credit { position: absolute; z-index: 2; right: 20px; bottom: 14px; color: var(--muted); font-size: .8rem; text-decoration: none; opacity: .8; }
+.credit:hover, .credit:focus-visible { opacity: 1; text-decoration: underline; }
 .home-menu { display: flex; gap: 6px; flex-shrink: 0; margin-left: auto; }
 .home-menu .btn-text { white-space: nowrap; }
 @media (max-width: 560px) { .privacy { display: none; } .btn-start { padding: .45em 1.2em; white-space: nowrap; } }
