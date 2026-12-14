@@ -420,3 +420,6 @@ body.clutch .floor::after { box-shadow: inset 0 0 18vmin 6vmin rgba(5, 9, 15, .8
 }
 .photo-flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .photo .controls-row { justify-content: center; }
+
+/* 설정 화면: 점검 문구가 한 줄 늘고 줄 때 스크롤바가 생겼다 사라지며 화면 폭이 흔들리지 않게 자리를 미리 잡아 둔다 (쇼 화면에는 적용 안 함) */
+html:has(#settings:not([hidden])) { scrollbar-gutter: stable; }
