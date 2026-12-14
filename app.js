@@ -273,6 +273,8 @@ const sfx = {
   board: () => { noise(0.1, 700, 0.4, 1.4); tone(150, 0.14, 'square', 0.06, 110); },
   dunk: () => { tone(68, 0.35, 'sine', 0.55); sfx.rim(); },
   count: () => tone(990, 0.09, 'square', 0.06),
+  // 카메라 셔터 '찰칵'
+  shutter: () => { noise(0.04, 3200, 0.35, 1.2); setTimeout(() => noise(0.06, 1700, 0.3, 1.2), 80); },
 };
 // 교실 TV에서 주소창·즐겨찾기 줄을 가려 몰입을 지킨다
 function renderFullscreen() {
@@ -974,7 +976,71 @@ function finishShow() {
   $('ltDone').hidden = false;
   sfx.cheer();
   ledFlash('드래프트 종료', 0);
+  // 마지막 환호가 잦아들면 단체 사진으로
+  const entry = show.entry;
+  setTimeout(() => { if (show && show.entry === entry && $('photo').hidden) openPhoto(show.cls.name, entry); }, 3200);
 }
+
+// ---------------- 단체 사진 ----------------
+let photoData = null, photoPose = 'idle', photoTimer = null, photoShot = 0;
+function drawPhoto() {
+  if ($('photo').hidden) { clearInterval(photoTimer); photoTimer = null; return; }
+  Arena.paintPhoto($('photoCanvas'), photoData, performance.now(), photoPose);
+}
+// 도트가 뭉개지지 않게 캔버스를 화면에 맞춰 확대 (버튼 줄 높이는 뺀다)
+function fitPhoto() {
+  const cv = $('photoCanvas'), bar = document.querySelector('#photo .controls').offsetHeight;
+  const s = Math.min((innerWidth * 0.96) / cv.width, (innerHeight - bar - 24) / cv.height);
+  cv.style.width = cv.width * s + 'px';
+  cv.style.height = cv.height * s + 'px';
+}
+async function openPhoto(className, entry) {
+  const names = {};
+  for (const [sid, k] of Object.entries(entry.assign)) names[k] = entry.names[sid];
+  photoData = { title: className, date: entry.date.slice(0, 10).replaceAll('-', '.'), rows: entry.rows, cols: entry.cols, seats: entry.seats, names };
+  // 도트 글꼴이 준비되기 전에 그리면 이름이 기본 글꼴로 찍힌다
+  await Promise.race([document.fonts.load('700 12px Galmuri11', className + Object.values(names).join('') + '0123456789.'), sleepRaw(1500)]).catch(() => {});
+  $('photo').hidden = false;
+  photoPose = 'idle';
+  drawPhoto();
+  fitPhoto();
+  if (!photoTimer) photoTimer = setInterval(drawPhoto, 110);
+  takePhoto();
+}
+// 3, 2, 1 → 찰칵(번쩍) → 다 같이 만세 → 다시 앉은 자세
+async function takePhoto() {
+  const my = ++photoShot, c = $('photoCount');
+  photoPose = 'idle';
+  for (const n of ['3', '2', '1']) {
+    c.textContent = n;
+    c.animate([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    sfx.count();
+    await sleepRaw(800);
+    if (my !== photoShot || $('photo').hidden) return;
+  }
+  c.textContent = '';
+  photoPose = 'cheer';
+  sfx.shutter();
+  $('photoFlash').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+  sfx.cheer();
+  await sleepRaw(2800);
+  if (my === photoShot) photoPose = 'idle';
+}
+function closePhoto() { photoShot++; $('photo').hidden = true; $('photoCount').textContent = ''; }
+$('photoBtn').addEventListener('click', () => show && show.entry && openPhoto(show.cls.name, show.entry));
+$('photoAgainBtn').addEventListener('click', takePhoto);
+$('photoCloseBtn').addEventListener('click', closePhoto);
+$('photoSaveBtn').addEventListener('click', () => {
+  // 작은 도트 그림을 4배로 키워 저장 (흐려지지 않게 보간 끔)
+  const src = $('photoCanvas'), out = document.createElement('canvas');
+  out.width = src.width * 4; out.height = src.height * 4;
+  const g = out.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(src, 0, 0, out.width, out.height);
+  const a = h('a', { href: out.toDataURL('image/png'), download: `${photoData.title} 단체사진 ${photoData.date}.png` });
+  a.click();
+});
+addEventListener('resize', () => { if (!$('photo').hidden) fitPhoto(); });
 
 $('startBtn').addEventListener('click', () => startShow(false));
 $('resumeBtn').addEventListener('click', () => startShow(true));
@@ -985,6 +1051,7 @@ $('homeBtn').addEventListener('click', () => { show = null; go('home'); });
 $('printTeacherBtn').addEventListener('click', () => printEntry(show.cls.name, show.entry, 'teacher'));
 $('printStudentBtn').addEventListener('click', () => printEntry(show.cls.name, show.entry, 'student'));
 document.addEventListener('keydown', (e) => {
+  if (!$('photo').hidden) { if (e.key === 'Escape') closePhoto(); return; }
   if ($('show').hidden || !show) return;
   if ((e.key === ' ' || e.key === 'Enter') && shootResolve) { e.preventDefault(); shootResolve(); }
   if (e.key === 'ArrowRight') { e.preventDefault(); requestSkip(false); }
@@ -1045,6 +1112,7 @@ $('historyBtn').addEventListener('click', () => {
       ? [...cls.history].reverse().map((e) => h('div', { class: 'hist-item' },
           h('span', {}, e.date),
           h('div', { class: 'row' },
+            h('button', { class: 'btn btn-sm', onclick: () => { $('historyDialog').close(); openPhoto(cls.name, e); } }, '단체 사진'),
             h('button', { class: 'btn btn-sm btn-primary', onclick: () => printEntry(cls.name, e, 'teacher') }, '교탁용 인쇄'),
             h('button', { class: 'btn btn-sm btn-ghost', onclick: () => printEntry(cls.name, e, 'student') }, '학생 시점 인쇄'))))
       : [h('p', { class: 'hint' }, '아직 저장된 자리표가 없어요.')])

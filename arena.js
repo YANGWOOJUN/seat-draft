@@ -351,11 +351,149 @@
     g.putImageData(im, 0, 0);
   }
 
+  // ---- 단체 사진: 코트 위 책상에 앉은 도트 아이들 (앞줄이 아래, 뒷줄이 위로 계단처럼) ----
+  // 한 자리 칸 52 x 48. 머리 위쪽이 y0, 책상 윗면 y0+16, 이름표 y0+30. 아이는 20칸 너비, 머리가 큰 2.5등신
+  const PH = { CW: 52, AW: 14, RH: 48, TOP: 24, M: 10, BOTTOM: 12 };
+  const KID_HAIR = ['#1A1410', '#2E1F14', '#4A2E1A', '#26232E'].map(rgb);
+  const KID_SKIN = ['#F2C9A0', '#EBBE92', '#F6D4B0'].map(rgb);
+  const KC = { J: rgb('#E2541B'), W: rgb('#FFF4E6'), E: rgb('#1A1410'), P: rgb('#F29A92'), M: rgb('#9A3424'), O: rgb('#1A0F08') };
+  const DESK = { hi: rgb('#F0C287'), top: rgb('#DDA463'), front: rgb('#A9703A'), out: rgb('#3A220F'), chair: rgb('#4F6386'), chairHi: rgb('#6C82A8') };
+  const KID = [
+    '......HHHHHHHH......',
+    '....HHHHHHHHHHHH....',
+    '...HHHHHHHHHHHHHH...',
+    '..HHHHHHHHHHHHHHHH..',
+    '..HHHHHHHHHHHHHHHH..',
+    '..HHSSSSSSSSSSSSHH..',
+    '..HSSSSSSSSSSSSSSH..',
+    '..HSSSEWSSSSEWSSSH..',
+    '..HSSSEESSSSEESSSH..',
+    '..HSPPSSSSSSSSPPSH..',
+    '...SSSSSSMMSSSSSS...',
+    '....SSSSSSSSSSSS....',
+    '......JJJJJJJJ......',
+    '....JJJJJJJJJJJJ....',
+    '...JJJJWJJJJWJJJJ...',
+    '...JJJJJJJJJJJJJJ...',
+    '...JJJJJJJJJJJJJJ...',
+  ];
+  // 머리 모양: 0 짧은 머리 / 1 긴 머리(옆으로 내려옴) / 2 옆가르마 / 3 똥머리
+  function kidRows(style, pose, blink) {
+    const g = KID.map((r) => r.split(''));
+    if (style === 1) for (let y = 5; y <= 13; y++) { g[y][1] = g[y][2] = 'H'; g[y][17] = g[y][18] = 'H'; }
+    if (style === 2) for (let x = 4; x <= 9; x++) g[5][x] = 'S';
+    if (style === 3) { g[0][8] = g[0][11] = 'H'; g[0].splice(9, 2, 'H', 'H'); g.unshift('........HHHH........'.split('')); g.shift(); }
+    if (blink) for (const x of [6, 7, 12, 13]) g[7][x] = 'S';
+    if (pose === 'cheer') {
+      // 웃는 눈(아래 한 줄만), 벌린 입, 두 팔 번쩍
+      for (const x of [6, 7, 12, 13]) g[7][x] = 'S';
+      g[11][9] = g[11][10] = 'M';
+      for (let y = 6; y <= 13; y++) { g[y][1] = 'J'; g[y][18] = 'J'; }
+      for (let y = 3; y <= 5; y++) { g[y][0] = g[y][1] = 'S'; g[y][18] = g[y][19] = 'S'; }
+    }
+    return g;
+  }
+  const textCache = new Map();
+  // Galmuri 도트 글꼴을 원래 크기로 그린 뒤 반투명 픽셀을 잘라 또렷한 도트 글자로 만든다
+  function textBits(text, size = 12) {
+    const key = size + text;
+    if (textCache.has(key)) return textCache.get(key);
+    const cv = document.createElement('canvas'), g = cv.getContext('2d');
+    g.font = `700 ${size}px Galmuri11`;
+    const w = Math.ceil(g.measureText(text).width) + 2, h = size + 4;
+    cv.width = w; cv.height = h;
+    g.font = `700 ${size}px Galmuri11`; g.textBaseline = 'top'; g.fillStyle = '#fff';
+    g.fillText(text, 1, 1);
+    const d = g.getImageData(0, 0, w, h).data, bits = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 110) bits.push([x, y]);
+    const r = { w, h, bits };
+    if (document.fonts.check(`700 ${size}px Galmuri11`)) textCache.set(key, r);
+    return r;
+  }
+  function paintPhoto(cv, d, t, pose) {
+    const parse = (k) => k.split(',').map(Number);
+    const rowsUsed = [...Array(d.rows).keys()].filter((r) => d.seats.some((k) => parse(k)[0] === r));
+    const colHas = (c) => d.seats.some((k) => parse(k)[1] === c);
+    const colX = [];
+    let x = PH.M;
+    // 자리 있는 칸은 넓게, 자리 사이 통로는 좁게, 양끝 빈 칸은 없앤다
+    for (let c = 0; c < d.cols; c++) { colX[c] = x; x += colHas(c) ? PH.CW : colHas(c - 1) && colHas(c + 1) ? PH.AW : 0; }
+    const W = x + PH.M, H = PH.TOP + 6 + rowsUsed.length * PH.RH + PH.BOTTOM;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext('2d'), im = g.createImageData(W, H), b = im.data;
+    const p = (X, Y, c, k = 1) => { if (X < 0 || X >= W || Y < 0 || Y >= H) return; const i = (Y * W + X) * 4; b[i] = c[0] * k; b[i + 1] = c[1] * k; b[i + 2] = c[2] * k; b[i + 3] = 255; };
+    // 바닥: 위 띠는 남색 전광판, 아래는 판자 마루 + 코트 라인
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+      if (Y < PH.TOP) { p(X, Y, Y === PH.TOP - 1 ? C.ledOn : C.standB); continue; }
+      const plank = Math.floor(Y / 5), off = Math.floor(hash(plank, 7) * 48);
+      p(X, Y, C.wood.map((v) => v + (hash(plank, Math.floor((X + off) / 48)) - 0.5) * 14), (X + off) % 48 === 0 || Y % 5 === 4 ? 0.93 : 1);
+    }
+    const fy = PH.TOP + 3, fx0 = 3, fx1 = W - 4, fy1 = H - 4;
+    for (let X = fx0; X <= fx1; X++) { p(X, fy, C.line); p(X, fy1, C.line); }
+    for (let Y = fy; Y <= fy1; Y++) { p(fx0, Y, C.line); p(fx1, Y, C.line); }
+    const ccx = Math.round(W / 2), ccy = Math.round((fy + fy1) / 2), cr = Math.min(28, (fy1 - fy) / 3);
+    for (let a = 0; a < Math.PI * 2; a += 0.01) p(Math.round(ccx + cr * Math.cos(a)), Math.round(ccy + cr * Math.sin(a)), C.line);
+    for (let Y = fy; Y <= fy1; Y++) p(ccx, Y, C.line);
+
+    const outlined = (cells, ox, oy, col) => {
+      const on = new Set(cells.map(([X, Y]) => X + ',' + Y));
+      for (const [X, Y] of cells) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!on.has(X + dx + ',' + (Y + dy))) p(ox + X + dx, oy + Y + dy, KC.O);
+      for (const [X, Y] of cells) p(ox + X, oy + Y, col(X, Y));
+    };
+    const labels = [];
+    rowsUsed.forEach((r, idx) => {
+      const y0 = PH.TOP + 6 + (rowsUsed.length - 1 - idx) * PH.RH;
+      for (let c = 0; c < d.cols; c++) {
+        const k = r + ',' + c;
+        if (!d.seats.includes(k)) continue;
+        const cx = colX[c] + PH.CW / 2, name = d.names[k];
+        // 의자 등받이
+        for (let Y = y0 + 9; Y <= y0 + 16; Y++) for (let X = cx - 10; X < cx + 10; X++) p(X, Y, X === cx - 10 || X === cx + 9 || Y === y0 + 9 ? DESK.out : Y === y0 + 10 ? DESK.chairHi : DESK.chair);
+        let hands = null;
+        if (name) {
+          const hs = [...name].reduce((s, ch) => s + ch.charCodeAt(0), 0);
+          const hair = KID_HAIR[hs % KID_HAIR.length], skin = KID_SKIN[(hs >> 2) % KID_SKIN.length];
+          const blink = pose !== 'cheer' && ((t / 110 + hs * 7) % 38) < 1;
+          const jump = pose === 'cheer' ? (Math.floor(t / 140 + hs) % 2) * 2 : 0;
+          const grid = kidRows(hs % 4, pose, blink), cells = [];
+          grid.forEach((row, Y) => row.forEach((ch, X) => { if (ch !== '.') cells.push([X, Y]); }));
+          const col = (X, Y) => { const ch = grid[Y][X]; return ch === 'H' ? hair : ch === 'S' ? skin : KC[ch]; };
+          outlined(cells, cx - 10, y0 - jump, col);
+          if (pose !== 'cheer') hands = skin;
+          labels.push({ name, cx, y: y0 + 30 });
+        }
+        // 책상: 윗면(밝은 줄) + 앞판 + 다리
+        const dx0 = cx - 15, dx1 = cx + 14;
+        for (let X = dx0; X <= dx1; X++) {
+          p(X, y0 + 16, DESK.out); p(X, y0 + 17, DESK.hi); p(X, y0 + 18, DESK.top);
+          for (let Y = y0 + 19; Y <= y0 + 23; Y++) p(X, Y, X === dx0 || X === dx1 ? DESK.out : DESK.front, Y === y0 + 19 ? 0.85 : 1);
+          p(X, y0 + 24, DESK.out);
+        }
+        for (const lx of [dx0 + 1, dx1 - 2]) for (let Y = y0 + 25; Y <= y0 + 27; Y++) { p(lx, Y, DESK.out); p(lx + 1, Y, DESK.out); }
+        if (hands) for (const hx of [cx - 8, cx + 5]) for (let Y = y0 + 17; Y <= y0 + 18; Y++) { p(hx, Y, KC.O); p(hx + 1, Y, hands); p(hx + 2, Y, hands); p(hx + 3, Y, KC.O); }
+      }
+    });
+    // 이름표: 흰 글자 + 어두운 테두리
+    const stamp = (text, cx, y, color, size = 12, left = false) => {
+      const tb = textBits(text, size), ox = left ? cx : Math.round(cx - tb.w / 2);
+      const on = new Set(tb.bits.map(([X, Y]) => X + ',' + Y));
+      for (const [X, Y] of tb.bits) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) if (!on.has(X + dx + ',' + (Y + dy))) p(ox + X + dx, y + Y + dy, KC.O);
+      for (const [X, Y] of tb.bits) p(ox + X, y + Y, color);
+      return tb.w;
+    };
+    for (const l of labels) stamp(l.name, l.cx, l.y, KC.W);
+    stamp(d.title, PH.M, 5, C.ledOn, 12, true);
+    const dw = textBits(d.date).w;
+    stamp(d.date, W - PH.M - dw, 5, C.line, 12, true);
+    g.putImageData(im, 0, 0);
+  }
+
   const homeScene = { ribbonY: RIBBON_Y }, camScene = { ribbonY: CAM_RIBBON, hasFriend: true };
   window.Arena = {
     start(canvas) { run(homeScene, canvas, (sc) => { sc.base = buildBase(); sc.overlay = buildHoops(); sc.people = buildPeople(); }); },
     startCam(canvas) { run(camScene, canvas, (sc) => { sc.base = buildCamBase(); sc.people = buildPeople(8, CAM_RIBBON); }); },
     paintFloor,
+    paintPhoto,
     react(type, ms = 2000) { reaction = type; reactionUntil = performance.now() + ms; },
     // [{ name, side: 'L' | 'R' }] 왼쪽·오른쪽 코트사이드에 한 명씩
     setFriends(list) { friends = list || []; },

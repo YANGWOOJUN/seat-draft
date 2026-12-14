@@ -79,6 +79,7 @@
     </div>
     <div id="ltDone" class="controls-row" hidden>
       <p class="controls-hint">자리가 확정되어 저장되었습니다</p>
+      <button id="photoBtn" class="btn">단체 사진</button>
       <button id="printTeacherBtn" class="btn btn-shoot">교탁용 인쇄</button>
       <button id="printStudentBtn" class="btn">학생 시점 인쇄</button>
       <button id="homeBtn" class="btn">처음으로</button>
@@ -149,6 +150,22 @@
   <div id="historyList"></div>
   <form method="dialog" class="dialog-actions"><button class="btn">닫기</button></form>
 </dialog>
+
+<!-- 단체 사진: 드래프트 결과대로 코트 위 책상에 앉은 도트 아이들 -->
+<section id="photo" class="photo" hidden>
+  <div class="photo-stage">
+    <canvas id="photoCanvas" class="photo-cv" aria-label="단체 사진"></canvas>
+    <div id="photoCount" class="photo-count" aria-live="polite"></div>
+  </div>
+  <div id="photoFlash" class="photo-flash"></div>
+  <footer class="controls">
+    <div class="controls-row">
+      <button id="photoAgainBtn" class="btn">다시 찍기</button>
+      <button id="photoSaveBtn" class="btn">사진 저장</button>
+      <button id="photoCloseBtn" class="btn btn-shoot">닫기</button>
+    </div>
+  </footer>
+</section>
 
 <div id="printArea"></div>
 <div id="toast" class="toast" role="status"></div>
