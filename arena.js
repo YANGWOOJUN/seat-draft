@@ -342,7 +342,7 @@
       for (let X = rx; X < rx + rw; X++) p(X, ry, C.rim);
       p(rx - 1, ry, FLOOR.out); p(rx + rw, ry, FLOOR.out);
       // 그물: 아래로 좁아지는 마름모 무늬
-      const nh = Math.max(2, Math.min(4, Math.round(bh * 0.16)));
+      const nh = Math.max(2, Math.min(3, Math.round(bh * 0.16)));
       for (let r = 0; r < nh; r++) {
         const inset = Math.round((r + 1) * rw * 0.08), y0 = ry + 1 + r;
         for (let X = rx + inset; X < rx + rw - inset; X++) if ((X + r) % 3 === 0 || (X - r + 300) % 3 === 0 || r === nh - 1) p(X, y0, C.net);

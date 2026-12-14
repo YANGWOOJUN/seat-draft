@@ -1103,7 +1103,8 @@ const TABS = {
         h('p', { class: 'hint' }, '칸을 누를 때마다 빈칸 → 좌석 → 남 좌석 → 여 좌석 → 빈칸 순서로 바뀌어요. 빈칸은 통로가 돼요. 남/여 표시는 비밀 설정이라 쇼 화면에는 절대 나오지 않아요.'),
         h('div', { class: 'row' }, num('세로 줄 수', 'rows', 12), num('가로 칸 수', 'cols', 14),
           h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (let r = 0; r < cl.rows; r++) for (let c = 0; c < cl.cols; c++) if (!(`${r},${c}` in cl.seats)) cl.seats[`${r},${c}`] = ''; }) }, '모두 좌석으로'),
-          h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (const k in cl.seats) cl.seats[k] = ''; }) }, '남/여 지정 모두 지우기')),
+          h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { for (const k in cl.seats) cl.seats[k] = ''; }) }, '남/여 지정 모두 지우기'),
+          h('button', { class: 'btn btn-sm', onclick: () => update((cl) => { cl.seats = {}; }) }, '모두 비우기')),
         h('div', { class: 'row' }, h('label', { class: 'row' }, '한 줄 자리 수', perRow),
           h('button', { class: 'btn btn-sm', onclick: () => makeLayout(true) }, '짝 배치로 만들기'),
           h('button', { class: 'btn btn-sm', onclick: () => makeLayout(false) }, '한 자리씩 배치로 만들기')),
@@ -1114,7 +1115,7 @@ const TABS = {
   },
 
   students(cls) {
-    const ta = h('textarea', { placeholder: '한 줄에 한 명씩 붙여넣으세요.\n이름 뒤에 남/여를 붙이면 성별도 함께 입력돼요.\n예) 김민준 남\n    이서연 여\n    박지훈', 'aria-label': '학생 명단 붙여넣기' });
+    const ta = h('textarea', { placeholder: '한 줄에 한 명씩 붙여넣으세요.\n이름 뒤에 남/여를 붙이면 성별도 함께 입력돼요.\n\n김민준 남\n이서연 여\n박지훈', 'aria-label': '학생 명단 붙여넣기' });
     const genderSel = (s) => h('select', { 'aria-label': `${s.name} 성별`, onchange: (e) => update(() => { s.gender = e.target.value; }) },
       h('option', { value: '', selected: !s.gender }, '—'), h('option', { value: 'M', selected: s.gender === 'M' }, '남'), h('option', { value: 'F', selected: s.gender === 'F' }, '여'));
     return [
