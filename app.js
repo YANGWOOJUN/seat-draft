@@ -307,7 +307,6 @@ document.addEventListener('click', (e) => {
   state.muted = !state.muted;
   save();
   renderMute();
-renderSpeed();
 });
 
 // ---------------- 쇼 ----------------
@@ -1358,4 +1357,5 @@ async function importFile(e) {
 
 save(); // 처음 연 경우 예시 반을 바로 저장해 새로고침해도 같은 반이 유지되게
 renderMute();
+renderSpeed();
 go('home');
