@@ -123,6 +123,7 @@ function loadState() {
   return {
     classes, currentId,
     muted: isObj(raw) && raw.muted === true,
+    speed: isObj(raw) && ['slow', 'normal', 'fast'].includes(raw.speed) ? raw.speed : 'normal',
     progress: isObj(raw) && validProgress(raw.progress, classes) ? raw.progress : null,
   };
 }
@@ -268,6 +269,10 @@ const sfx = {
   ooh: () => play('ohhh', { offset: 0, dur: 1.7, vol: 0.9 }) || (noise(1.4, 420, 0.24, 0.7, true), noise(1.2, 900, 0.1, 0.8, true)),
   aww: () => play('ohhh', { offset: 2.4, dur: 2.1, vol: 0.9 }) || (noise(1.4, 420, 0.24, 0.7, true), noise(1.2, 900, 0.1, 0.8, true)),
   zoom: () => noise(0.3, 2200, 0.12, 0.5),
+  // 백보드(유리판)에 맞는 둔탁한 '퉁'
+  board: () => { noise(0.1, 700, 0.4, 1.4); tone(150, 0.14, 'square', 0.06, 110); },
+  dunk: () => { tone(68, 0.35, 'sine', 0.55); sfx.rim(); },
+  count: () => tone(990, 0.09, 'square', 0.06),
 };
 // 교실 TV에서 주소창·즐겨찾기 줄을 가려 몰입을 지킨다
 function renderFullscreen() {
@@ -280,6 +285,16 @@ document.addEventListener('click', (e) => {
   else document.documentElement.requestFullscreen().catch(() => toast('이 브라우저에서는 전체화면을 쓸 수 없습니다. F11 키를 눌러 보세요.'));
 });
 
+function renderSpeed() {
+  for (const b of document.querySelectorAll('.speed-btn')) b.textContent = '속도: ' + SPEED_LABEL[state.speed];
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.speed-btn')) return;
+  const order = ['slow', 'normal', 'fast'];
+  state.speed = order[(order.indexOf(state.speed) + 1) % 3];
+  save();
+  renderSpeed();
+});
 function renderMute() {
   for (const b of document.querySelectorAll('.mute-btn')) b.textContent = state.muted ? '소리 켜기' : '소리 끄기';
 }
@@ -288,6 +303,7 @@ document.addEventListener('click', (e) => {
   state.muted = !state.muted;
   save();
   renderMute();
+renderSpeed();
 });
 
 // ---------------- 쇼 ----------------
@@ -295,8 +311,13 @@ let show = null;
 let skipNow = false, skipAll = false, wake = null, shootResolve = null;
 
 // 건너뛰기를 누르면 즉시 깨어나는 대기
+// 속도: 모든 연출 시간(anim·sleep·룰렛)에 곱한다
+const PACE = { slow: 1.25, normal: 1, fast: 0.6 };
+const SPEED_LABEL = { slow: '천천히', normal: '보통', fast: '빠르게' };
+const pace = () => PACE[state.speed] || 1;
 function sleep(ms) {
   if (skipNow || skipAll) return Promise.resolve();
+  ms *= pace();
   return new Promise((resolve) => {
     const done = () => { clearTimeout(t); wake = null; resolve(); };
     const t = setTimeout(done, ms);
@@ -310,7 +331,7 @@ function requestSkip(all) {
   if (all && shootResolve) shootResolve();
 }
 async function anim(el, frames, ms, easing = 'ease-in-out') {
-  const a = el.animate(frames, { duration: ms, easing, fill: 'forwards' });
+  const a = el.animate(frames, { duration: ms * pace(), easing, fill: 'forwards' });
   await sleep(ms);
   a.cancel();
   const last = { ...frames[frames.length - 1] };
@@ -395,7 +416,7 @@ async function ledRoll(pool, finalName, ms) {
   const lineH = reel.firstChild.offsetHeight;
   const a = reel.animate(
     [{ transform: 'translateY(0)' }, { transform: `translateY(${-lineH * (names.length - 1)}px)` }],
-    { duration: ms, easing: 'cubic-bezier(.08,.6,.18,1)', fill: 'forwards' }
+    { duration: ms * pace(), easing: 'cubic-bezier(.08,.6,.18,1)', fill: 'forwards' }
   );
   // 이름이 한 칸 넘어갈 때마다 딸깍
   let last = -1;
@@ -689,9 +710,15 @@ async function dropIn(net = true) {
     { x: 500, y: 640, s: 0.85, r: ballPos.r + 120, o: 0 },
   ], 650, 'ease-in');
 }
-async function popOut() {
+// 백보드 맞기: 골대 좌우 위쪽을 '퉁' 치고 흔들림
+async function hitBoard(side, ms) {
+  await approach({ x: 500 + side * 95, y: 185, s: 0.9 }, ms);
+  sfx.board();
+  shakeCam();
+}
+async function popOut(fromRim = true) {
   const side = ballPos.x >= 500 ? 1 : -1;
-  sfx.rim();
+  if (fromRim) sfx.rim();
   shakeCam();
   sfx.aww();
   Arena.react('aww', 2200);
@@ -717,12 +744,46 @@ async function celebrate(k, sid, text) {
   await sleep(1900);
 }
 
-// 한 골대 방문. style: free | swish | roll | bounce (골인) / rollout | bounceout (튕김)
+const SHOT_LABEL = { free: '자유투', bank: '뱅크슛', dunk: '덩크', buzzer: '버저비터' };
+// 한 골대 방문. style: free | swish | roll | bounce | bank | dunk | buzzer (골인) / rollout | bounceout | boardout | airball (빗나감)
 async function visitHoop(k, sid, style) {
   await camOpen(k, sid);
   const side = Math.random() < 0.5 ? -1 : 1;
-  const goal = ['free', 'swish', 'roll', 'bounce'].includes(style);
-  if (style === 'free' || style === 'swish') {
+  const goal = ['free', 'swish', 'roll', 'bounce', 'bank', 'dunk', 'buzzer'].includes(style);
+  if (style === 'bank') {
+    await hitBoard(side, 1300);
+    await moveBall([{ x: 500, y: ON_RIM - 30, s: 0.92, r: ballPos.r + 90 }], 380, 'ease-in');
+    await dropIn();
+  } else if (style === 'boardout') {
+    await hitBoard(side, 1300);
+    await popOut(false);
+  } else if (style === 'dunk') {
+    // 아래에서 솟아올라 림 위로 내리꽂는다
+    sfx.whoosh();
+    await moveBall([
+      { x: 500, y: 110, s: 1.35, r: ballPos.r + 160, offset: 0.65, easing: 'ease-in' },
+      { x: 500, y: ON_RIM - 10, s: 1.0, r: ballPos.r + 240 },
+    ], 1000, 'ease-out');
+    sfx.dunk();
+    shakeCam();
+    camNet.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(1.6) skewX(-6deg)' }, { transform: 'scaleY(.9)' }, { transform: 'scaleY(1)' }], { duration: 800, easing: 'ease-out' });
+    await dropIn(false);
+  } else if (style === 'buzzer') {
+    // 마지막 자리: 3, 2, 1 세는 동안 높이 떠서 0에 들어간다
+    const fly = approach({ x: 500, y: ON_RIM + 8, s: 0.92 }, 2400);
+    for (const n of ['3', '2', '1']) { camSay(n, 'count'); sfx.count(); await sleep(780); }
+    await fly;
+    camSay('');
+    await dropIn();
+  } else if (style === 'airball') {
+    // 림에 닿지도 않고 옆으로 지나간다
+    await approach({ x: 500 + side * 210, y: ON_RIM + 40, s: 0.9 }, 1400);
+    sfx.aww();
+    Arena.react('aww', 2200);
+    crowdSay('aww');
+    await moveBall([{ x: 500 + side * 520, y: 760, s: 0.8, r: ballPos.r + 200, o: 0 }], 700, 'ease-in');
+    await sleep(300);
+  } else if (style === 'free' || style === 'swish') {
     await approach({ x: 500, y: ON_RIM + 8, s: 0.92 }, style === 'free' ? 1700 : 1400);
     await dropIn();
   } else {
@@ -736,22 +797,27 @@ async function visitHoop(k, sid, style) {
     if (goal) await dropIn();
     else await popOut();
   }
-  if (goal) await celebrate(k, sid, style === 'free' ? '자유투' : '');
+  if (goal) await celebrate(k, sid, SHOT_LABEL[style] || '');
   await camClose();
 }
 
+// 다른 골대를 몇 곳 들를지: 빠르게면 거의 바로, 천천히면 더 많이
 function pickBounces() {
   const r = Math.random();
+  if (state.speed === 'fast') return r < 0.7 ? 0 : 1;
+  if (state.speed === 'slow') return r < 0.2 ? 0 : r < 0.7 ? 1 : 2;
   return r < 0.4 ? 0 : r < 0.85 ? 1 : 2;
 }
+// 가중치 표에서 하나 뽑기
+const weighted = (table) => { let r = Math.random() * table.reduce((t, [, w]) => t + w, 0); for (const [v, w] of table) if ((r -= w) < 0) return v; return table[0][0]; };
 
 async function shoot(sid, kind) {
   const target = show.assign[sid];
   const open = Object.keys(show.cls.seats).filter((k) => !show.filled[k] && k !== target);
   const decoys = kind === 'free' ? 0 : Math.min(pickBounces(), open.length);
   const path = [...SeatAlgo.shuffle(open).slice(0, decoys), target];
-  const r = Math.random();
-  const finalStyle = kind === 'free' ? 'free' : decoys === 0 && r < 0.3 ? 'swish' : r < 0.65 ? 'roll' : 'bounce';
+  const finalStyle = kind === 'free' ? 'free' : kind === 'last' ? 'buzzer'
+    : weighted(decoys === 0 ? [['swish', 25], ['bank', 20], ['dunk', 15], ['roll', 20], ['bounce', 20]] : [['roll', 30], ['bounce', 25], ['bank', 20], ['dunk', 10], ['swish', 15]]);
 
   sfx.drum();
   let from = launchPoint();
@@ -763,7 +829,7 @@ async function shoot(sid, kind) {
     await flyBall(from, to, i === 0 ? 1300 : 1100);
     ballEl.hidden = true;
     const final = i === path.length - 1;
-    await visitHoop(k, sid, final ? finalStyle : Math.random() < 0.5 ? 'rollout' : 'bounceout');
+    await visitHoop(k, sid, final ? finalStyle : weighted([['rollout', 35], ['bounceout', 35], ['boardout', 15], ['airball', 15]]));
     hp.classList.remove('target');
     from = to;
   }

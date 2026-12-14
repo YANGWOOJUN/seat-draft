@@ -228,6 +228,8 @@ select option { background: var(--arena); }
 .cam-text.in { color: var(--led); }
 .cam-text.out { color: var(--chalk); }
 .cam-text.tense { color: var(--chalk); opacity: .7; font-size: clamp(30px, 7vmin, 90px); }
+/* 버저비터 카운트다운: 전광판 숫자처럼 크게 */
+.cam-text.count { color: var(--led); font-family: var(--num); font-weight: 700; font-size: clamp(70px, 20vmin, 240px); line-height: 1; }
 .cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
 .confetti { position: absolute; left: 50%; top: 48%; width: 10px; height: 18px; z-index: 4; pointer-events: none; }
 .shake { animation: shake .35s; }
