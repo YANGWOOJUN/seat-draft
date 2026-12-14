@@ -122,8 +122,6 @@ function loadState() {
   const currentId = isObj(raw) && classes.some((c) => c.id === raw.currentId) ? raw.currentId : classes[0].id;
   return {
     classes, currentId,
-    // PIN은 TV 화면 노출 방지용 잠금일 뿐 보안 장치가 아니라 평문으로 둔다 (설정 화면에 안내 문구 있음)
-    pin: isObj(raw) && typeof raw.pin === 'string' && /^\d{4,8}$/.test(raw.pin) ? raw.pin : '',
     muted: isObj(raw) && raw.muted === true,
     progress: isObj(raw) && validProgress(raw.progress, classes) ? raw.progress : null,
   };
@@ -989,17 +987,7 @@ $('historyBtn').addEventListener('click', () => {
 });
 
 // ---------------- 교사 설정 ----------------
-$('settingsBtn').addEventListener('click', () => {
-  if (!state.pin) return go('settings');
-  $('pinInput').value = '';
-  $('pinMsg').textContent = '';
-  $('pinDialog').showModal();
-});
-$('pinForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if ($('pinInput').value === state.pin) { $('pinDialog').close(); go('settings'); }
-  else $('pinMsg').textContent = 'PIN이 달라요.';
-});
+$('settingsBtn').addEventListener('click', () => go('settings'));
 $('settingsDoneBtn').addEventListener('click', () => go('home'));
 
 let tab = 'class';
@@ -1056,16 +1044,6 @@ const TABS = {
             save(); renderSettings();
           } }, '이 반 삭제')),
         h('p', { class: 'hint' }, '다른 반 편집은 홈 화면에서 반을 바꾼 뒤 다시 들어오세요.')),
-      h('div', { class: 'card' },
-        h('h3', {}, '설정 잠금 PIN'),
-        h('p', { class: 'hint' }, '교실 TV에 연결된 채로 실수로 설정 화면이 열리는 것을 막아요. 4~8자리 숫자, 비우면 잠금 해제. (화면 잠금일 뿐 보안 장치는 아니에요. 브라우저 개발자 도구로는 볼 수 있어요.)'),
-        h('div', { class: 'row' },
-          h('input', { type: 'password', inputmode: 'numeric', maxlength: 8, id: 'pinSet', placeholder: state.pin ? '설정됨 · 새 PIN 입력' : 'PIN 없음', 'aria-label': '새 PIN' }),
-          h('button', { class: 'btn', onclick: () => {
-            const v = $('pinSet').value.trim();
-            if (v && !/^\d{4,8}$/.test(v)) return toast('PIN은 4~8자리 숫자예요.');
-            state.pin = v; save(); renderSettings(); toast(v ? 'PIN을 설정했어요.' : 'PIN 잠금을 해제했어요.');
-          } }, '저장'))),
     ];
   },
 

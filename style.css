@@ -268,7 +268,6 @@ dialog { color: var(--chalk); background: var(--stage); border: var(--px) solid 
 dialog::backdrop { background: rgba(5, 10, 20, .7); }
 dialog h3 { margin-top: 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-#pinInput { width: 100%; font-size: 1.6rem; text-align: center; letter-spacing: 10px; margin-bottom: 8px; }
 .hist-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--stage-line); font-family: var(--num); font-size: 1.15rem; }
 
 .toast {
