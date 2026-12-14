@@ -351,10 +351,10 @@ function repaintFloor() {
   cv.style.width = cv.width * P + 'px'; cv.style.height = cv.height * P + 'px';
   // 튀어 오르는(pop) 중에도 흔들리지 않게 변형 없는 골대 칸 위치와 백보드 높이로 잰다
   const items = [...document.querySelectorAll('.hoop')].map((hp) => {
-    const bd = hp.querySelector('.board'), r = hp.getBoundingClientRect(), cs = getComputedStyle(hp);
-    const left = r.left + parseFloat(cs.paddingLeft), top = r.top + parseFloat(cs.paddingTop);
+    // offset 값은 튀어 오르는(pop) 변형의 영향을 받지 않는다. 기준은 position: relative인 .court
+    const bd = hp.querySelector('.board'), cr = $('court').getBoundingClientRect();
     return {
-      board: { x: Math.round((left - fr.left) / P), y: Math.round((top - fr.top) / P), w: Math.round(bd.offsetWidth / P), h: Math.round(bd.offsetHeight / P) },
+      board: { x: Math.round((cr.left + bd.offsetLeft - fr.left) / P), y: Math.round((cr.top + bd.offsetTop - fr.top) / P), w: Math.round(bd.offsetWidth / P), h: Math.round(bd.offsetHeight / P) },
       filled: hp.classList.contains('filled'), target: hp.classList.contains('target'), pair: hp.classList.contains('pair'),
     };
   });
@@ -1071,7 +1071,7 @@ const TABS = {
 
   layout(cls) {
     const cycle = { undefined: '', '': 'M', M: 'F', F: undefined };
-    const editor = h('div', { class: 'editor', style: `grid-template-columns: repeat(${cls.cols}, 62px)` },
+    const editor = h('div', { class: 'editor', style: `grid-template-columns: repeat(${cls.cols}, var(--cell, 62px))` },
       h('div', { class: 'front', style: `grid-column: 1 / -1` }, '칠판 (교실 앞)'));
     for (let r = 0; r < cls.rows; r++)
       for (let c = 0; c < cls.cols; c++) {

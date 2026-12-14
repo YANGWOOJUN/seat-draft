@@ -312,7 +312,8 @@
     const seg = (x1, y1, x2, y2) => { const n = Math.max(Math.abs(toX(x2) - toX(x1)), Math.abs(toY(y2) - toY(y1))) * 2 + 1; for (let i = 0; i <= n; i++) lp(toX(x1 + ((x2 - x1) * i) / n), toY(y1 + ((y2 - y1) * i) / n)); };
     const arc = (cx, cy, r, a1, a2) => { for (let t = a1; t <= a2; t += 0.004) lp(toX(cx + r * Math.cos(t)), toY(cy + r * Math.sin(t))); };
     seg(0, 0, 94, 0); seg(0, 50, 94, 50); seg(0, 0, 0, 50); seg(94, 0, 94, 50); seg(47, 0, 47, 50);
-    arc(47, 25, 6, 0, Math.PI * 2);
+    // 센터서클은 화면 비율과 상관없이 정원으로 (세로 화면에서 타원이 되지 않게)
+    { const cr = 6 * Math.min(cw / 94, ch / 50), cx = toX(47), cy = toY(25); for (let t = 0; t < Math.PI * 2; t += 0.004) lp(cx + cr * Math.cos(t), cy + cr * Math.sin(t)); }
     // 페인트존·3점선은 골대에 잘려 조각만 보여서 테두리·하프라인·센터서클만 남긴다
     // 골대: 어두운 외곽선 → 흰 테두리 → 유리(또는 이름판) → 빨간 사각형 / 림 / 그물
     for (const it of items) {
