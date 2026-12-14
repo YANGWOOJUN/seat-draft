@@ -471,8 +471,9 @@ function sideFriends(k) {
   for (const [d, side] of [[-1, 'L'], [1, 'R']])
     for (let x = c + d; x >= 0 && x < show.cls.cols; x += d) {
       const n = `${r},${x}`;
-      if (!(n in seats)) continue;
-      if (show.filled[n]) out.push({ sid: show.filled[n], side });
+      // 한 자리씩 배치는 바로 옆이 아직 비어 있어도 같은 줄에서 가장 가까운 앉은 친구가 나온다
+      if (!(n in seats) || !show.filled[n]) continue;
+      out.push({ sid: show.filled[n], side });
       break;
     }
   return out;
@@ -1199,7 +1200,10 @@ const TABS = {
         }, g === undefined ? '' : g === 'M' ? '남' : g === 'F' ? '여' : '좌석'));
       }
     // 빠른 배치: 짝(2명씩 붙이고 사이 통로) / 한 자리씩(통로 없이 나란히, 통로는 교사가 칸을 눌러 직접). 가로 칸은 최대 14
-    const perRow = h('input', { type: 'number', min: 1, max: 14, value: 6, style: 'width:60px', 'aria-label': '한 줄 자리 수' });
+    // 지금 배치도에서 좌석이 가장 많은 줄의 자리 수를 보여 준다 (다시 그려도 입력값이 6으로 돌아가지 않게)
+    const rowCounts = {};
+    for (const k in cls.seats) { const r = SeatAlgo.parse(k)[0]; rowCounts[r] = (rowCounts[r] || 0) + 1; }
+    const perRow = h('input', { type: 'number', min: 1, max: 14, value: Math.max(0, ...Object.values(rowCounts)) || 6, style: 'width:60px', 'aria-label': '한 줄 자리 수' });
     const makeLayout = (pair) => update((cl) => {
       const n = Math.max(1, cl.students.length);
       const per = pair ? Math.min(10, Math.max(2, 2 * Math.round((parseInt(perRow.value, 10) || 6) / 2))) : Math.min(14, Math.max(1, parseInt(perRow.value, 10) || 6));
