@@ -49,6 +49,14 @@ for (let trial = 0; trial < 200; trial++) {
   for (const p of A.pairsOf(next.assign)) assert.ok(!prev.has(p), '지난 짝 재회');
 }
 
+// 한 자리씩 배치: 옆자리가 짝이 아니므로 지난번 짝 피하기를 걸지 않는다 (꽉 찬 1x2면 피할 수 없지만 경고도 없어야 함)
+{
+  const cls = makeClass(1, 2, 2, { avoidLastPairs: true, single: true });
+  cls.history.push({ date: '2026-12-01', assign: A.assign(cls).assign });
+  const next = A.assign(cls);
+  assert.ok(next.ok && !next.warnings.length, '한 자리씩 배치에서 짝 피하기 경고');
+}
+
 // 오류 케이스
 assert.ok(!A.assign(makeClass(2, 2, 5)).ok, '학생 > 좌석');
 {

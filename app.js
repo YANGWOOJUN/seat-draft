@@ -99,6 +99,8 @@ function sanitizeClass(raw) {
     benefit: seatMap(raw.benefit),
     zones, separations,
     avoidLastPairs: raw.avoidLastPairs !== false,
+    // 한 자리씩 배치: 통로 없이 붙어 있어도 옆자리를 짝으로 치지 않는다
+    single: raw.single === true,
     history,
   };
 }
@@ -459,12 +461,12 @@ function placeStudent(sid) {
   $('jtNum').textContent = Object.keys(show.filled).length;
 }
 
-// 클로즈업에서 반응할 옆자리 친구: 짝 배치면 짝 한 명, 한 자리씩 배치(바로 옆 칸이 통로)면 통로 건너 왼쪽·오른쪽 가장 가까운 자리
+// 클로즈업에서 반응할 옆자리 친구: 짝 배치면 짝 한 명, 한 자리씩 배치면 왼쪽·오른쪽 가장 가까운 자리
 function sideFriends(k) {
   const [r, c] = SeatAlgo.parse(k), seats = show.cls.seats;
   const pair = partnerOf(k);
   if (pair) return [{ sid: pair.sid, side: SeatAlgo.parse(pair.k)[1] < c ? 'L' : 'R' }];
-  if (`${r},${c - 1}` in seats || `${r},${c + 1}` in seats) return []; // 짝 자리가 아직 비어 있음
+  if (!show.cls.single && (`${r},${c - 1}` in seats || `${r},${c + 1}` in seats)) return []; // 짝 자리가 아직 비어 있음
   const out = [];
   for (const [d, side] of [[-1, 'L'], [1, 'R']])
     for (let x = c + d; x >= 0 && x < show.cls.cols; x += d) {
@@ -478,6 +480,7 @@ function sideFriends(k) {
 
 // 같은 줄 바로 옆 칸(통로 없이 붙은 자리)에 이미 앉은 학생 = 짝
 function partnerOf(k) {
+  if (show.cls.single) return null;
   const [r, c] = SeatAlgo.parse(k);
   for (const n of [`${r},${c - 1}`, `${r},${c + 1}`]) if (n in show.cls.seats && show.filled[n]) return { k: n, sid: show.filled[n] };
   return null;
@@ -1195,12 +1198,13 @@ const TABS = {
           onclick: () => update((cl) => { const n = cycle[cl.seats[k]]; if (n === undefined) delete cl.seats[k]; else cl.seats[k] = n; }),
         }, g === undefined ? '' : g === 'M' ? '남' : g === 'F' ? '여' : '좌석'));
       }
-    // 빠른 배치: 짝(2명씩 붙이고 사이 통로) / 한 자리씩(모든 자리 사이 통로). 가로 칸은 최대 14
-    const perRow = h('input', { type: 'number', min: 1, max: 10, value: 6, style: 'width:60px', 'aria-label': '한 줄 자리 수' });
+    // 빠른 배치: 짝(2명씩 붙이고 사이 통로) / 한 자리씩(통로 없이 나란히, 통로는 교사가 칸을 눌러 직접). 가로 칸은 최대 14
+    const perRow = h('input', { type: 'number', min: 1, max: 14, value: 6, style: 'width:60px', 'aria-label': '한 줄 자리 수' });
     const makeLayout = (pair) => update((cl) => {
       const n = Math.max(1, cl.students.length);
-      const per = pair ? Math.min(10, Math.max(2, 2 * Math.round((parseInt(perRow.value, 10) || 6) / 2))) : Math.min(7, Math.max(1, parseInt(perRow.value, 10) || 6));
-      const colsOf = pair ? Array.from({ length: per / 2 }, (_, d) => [3 * d, 3 * d + 1]).flat() : Array.from({ length: per }, (_, i) => 2 * i);
+      const per = pair ? Math.min(10, Math.max(2, 2 * Math.round((parseInt(perRow.value, 10) || 6) / 2))) : Math.min(14, Math.max(1, parseInt(perRow.value, 10) || 6));
+      const colsOf = pair ? Array.from({ length: per / 2 }, (_, d) => [3 * d, 3 * d + 1]).flat() : Array.from({ length: per }, (_, i) => i);
+      cl.single = !pair;
       cl.cols = colsOf[colsOf.length - 1] + 1;
       cl.rows = Math.min(12, Math.ceil(n / per));
       cl.seats = {};
@@ -1220,7 +1224,11 @@ const TABS = {
         h('div', { class: 'row' }, h('label', { class: 'row' }, '한 줄 자리 수', perRow),
           h('button', { class: 'btn btn-sm', onclick: () => makeLayout(true) }, '짝 배치로 만들기'),
           h('button', { class: 'btn btn-sm', onclick: () => makeLayout(false) }, '한 자리씩 배치로 만들기')),
-        h('p', { class: 'hint' }, '학생 수에 맞춰 줄 수를 정하고 지금 배치도를 새로 그려요. 남/여 좌석 지정은 지워지니 필요하면 다시 눌러 주세요. 한 자리씩 배치에서는 짝이 없어서 짝 연출도 나오지 않아요.'),
+        h('p', { class: 'hint' }, '학생 수에 맞춰 줄 수를 정하고 지금 배치도를 새로 그려요. 남/여 좌석 지정은 지워지니 필요하면 다시 눌러 주세요. 한 자리씩 배치는 통로 없이 나란히 놓여요. 통로가 필요하면 그 칸을 눌러 빈칸으로 바꾸면 돼요.'),
+        h('label', { class: 'row' },
+          h('input', { type: 'checkbox', checked: cls.single, onchange: (e) => update((cl) => { cl.single = e.target.checked; }) }),
+          h('b', {}, '한 자리씩 배치 (옆자리를 짝으로 치지 않기)')),
+        h('p', { class: 'hint' }, '켜 두면 옆에 붙은 자리라도 짝 연출과 지난번 짝 피하기가 적용되지 않아요. 슛할 때는 좌우 가장 가까운 친구가 반응해요.'),
         h('div', { class: 'legend' }, h('span', {}, h('i'), '좌석(상관없음)'), h('span', {}, h('i', { style: 'background:rgba(59,130,246,.5)' }), '남 좌석'), h('span', {}, h('i', { style: 'background:rgba(236,72,153,.5)' }), '여 좌석'), h('span', {}, h('i', { style: 'border-style:dashed;opacity:.5' }), '빈칸/통로')),
         editor),
     ];

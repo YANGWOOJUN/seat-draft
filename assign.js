@@ -150,7 +150,7 @@ const SeatAlgo = (() => {
     const errors = basicErrors(cls);
     if (errors.length) return { ok: false, errors, warnings: [] };
     const last = cls.history && cls.history[cls.history.length - 1];
-    const avoid = cls.avoidLastPairs && last ? pairsOf(last.assign) : null;
+    const avoid = cls.avoidLastPairs && !cls.single && last ? pairsOf(last.assign) : null;
     if (avoid && avoid.size) {
       const r = solve(cls, rng, avoid);
       if (r) return { ok: true, assign: r, errors: [], warnings: [] };
