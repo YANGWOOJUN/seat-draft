@@ -66,7 +66,9 @@ select option { background: var(--arena); }
   mask-image: radial-gradient(circle, #000 52%, transparent 60%);
   -webkit-mask-size: 6px 6px; mask-size: 6px 6px;
 }
-.led-num { font-family: var(--num); font-weight: 700; font-size: clamp(36px, 7vh, 84px); line-height: 1; }
+/* 빈 글자일 때 높이가 0이 되어 전광판(=코트) 높이가 바뀌지 않게 한 줄 높이를 잡아 둔다 */
+.led-num { font-family: var(--num); font-weight: 700; font-size: clamp(36px, 7vh, 84px); line-height: 1; min-height: 1em; }
+.led-label { min-height: 1.2em; }
 .led-text, .led-reel span { font-family: var(--display); font-weight: 400; text-align: center; white-space: nowrap; line-height: 1.25; }
 .led-reel { display: flex; flex-direction: column; will-change: transform; }
 .led-reel span { display: block; height: 1.25em; }
@@ -76,7 +78,8 @@ select option { background: var(--arena); }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* ---------- 홈 ---------- */
-#home { position: relative; height: 100vh; min-height: 560px; overflow: hidden; background: #070D18; }
+/* 휴대폰 브라우저는 100vh에 주소창 높이까지 넣어 아래가 잘린다: 보이는 높이(dvh)를 쓰고, 모르는 브라우저는 vh로 */
+#home { position: relative; height: 100vh; height: 100dvh; min-height: 560px; overflow: hidden; background: #070D18; }
 /* 도트를 뭉개지 않고 확대, 화면 비율이 달라도 꽉 차게 */
 .arena { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 70%; image-rendering: pixelated; transform-origin: 50% 74%; }
 .home-top { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; }
@@ -132,7 +135,7 @@ select option { background: var(--arena); }
 .home-msg:empty { visibility: hidden; }
 
 /* ---------- 쇼 ---------- */
-#show { height: 100vh; display: grid; grid-template-rows: auto 1fr auto; }
+#show { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
 .stage {
   display: grid; grid-template-columns: 1fr minmax(0, 62vw) 1fr; align-items: center; gap: 2vw;
   padding: 1.6vh 2vw 1.4vh; background: var(--arena);
@@ -190,7 +193,8 @@ select option { background: var(--arena); }
 .controls .btn-shoot:active { transform: translateY(var(--px)); box-shadow: none; }
 /* 숨겨도 자리는 남겨 버튼 줄 높이(=코트 크기)가 바뀌지 않게, 글자가 바뀌어도 폭이 같게 */
 .controls .btn-shoot { min-width: 8.5em; height: 1.6em; line-height: 1; padding-block: 0; white-space: nowrap; }
-.controls .btn-shoot[hidden] { display: inline-block !important; visibility: hidden; }
+/* 건너뛰기도 마찬가지: 뜨고 사라질 때 버튼 줄 수가 바뀌면 코트가 출렁인다 */
+.controls .btn[hidden] { display: inline-block !important; visibility: hidden; }
 
 .ball { position: fixed; left: 0; top: 0; width: clamp(34px, 6vmin, 72px); aspect-ratio: 1; z-index: 30; pointer-events: none; filter: drop-shadow(0 var(--px) 0 rgba(0, 0, 0, .35)); }
 .ball svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -395,7 +399,7 @@ body.clutch .floor::after { box-shadow: inset 0 0 18vmin 6vmin rgba(5, 9, 15, .8
   .stage .led-main { font-size: min(9vh, 12vw); }
   .floor { padding: 4.5vh 4.5vw 1.6vh; }
   /* 칸이 좁고 길쭉해지므로 백보드는 가로로 넓은 모양을 지키고 칸 가운데에 둔다 */
-  .hoop { padding: .6vh 1.2vw; --ratio: 1.25; }
+  .hoop { padding: .6vh .4vw; --ratio: 1.25; }
   .hoop .hname { font-size: clamp(8px, min(calc(88cqw / max(3, var(--n, 3))), 62cqh), 40px); }
   .controls { padding: 1.2vh 3vw calc(1.2vh + env(safe-area-inset-bottom)); }
   .controls-row { flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
@@ -407,7 +411,9 @@ body.clutch .floor::after { box-shadow: inset 0 0 18vmin 6vmin rgba(5, 9, 15, .8
 @media (orientation: landscape) and (max-height: 500px) {
   .stage { padding: .8vh 2vw; }
   .stage .led-main { font-size: 13vh; }
-  .floor { padding: 4vh 2vw 1vh; }
+  #home { min-height: 0; }
+  /* 교탁 이름표(약 30px)가 첫 줄 골대를 덮지 않게 */
+  .floor { padding: max(4vh, 34px) 2vw 1vh; }
   .controls { padding: .6vh 2vw calc(.6vh + env(safe-area-inset-bottom)); }
   .hoop .hname { font-size: clamp(10px, min(calc(84cqw / max(3, var(--n, 3))), 50cqh), 40px); }
 }
